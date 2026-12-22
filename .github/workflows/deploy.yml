@@ -3,6 +3,9 @@ name: Build, Test & Deploy to GitHub Pages
 on:
   push:
     branches: [main, master]
+  schedule:
+    # Refresh authentic DivineOffice.org & iBreviary liturgy daily at 00:10 UTC
+    - cron: '10 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -35,10 +38,13 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: npx tsx --test src/utils/liturgy.test.ts src/utils/tokenizer.test.ts src/utils/romanCalendar.test.ts src/data/psalter.test.ts
+        run: npx tsx --test src/utils/liturgy.test.ts src/utils/tokenizer.test.ts src/utils/romanCalendar.test.ts src/data/psalter.test.ts src/utils/officialSources.test.ts
 
       - name: Type-check
         run: npm run lint
+
+      - name: Prefetch official DivineOffice & iBreviary readings
+        run: npx tsx scripts/prefetch-liturgy.ts
 
       - name: Configure GitHub Pages
         id: pages

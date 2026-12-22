@@ -49,6 +49,8 @@ export interface LiturgicalBlock {
   label?: string; // e.g., "Ant. 1", "Psalm 63:2-9", "℣.", "℟."
   reference?: string; // e.g., "1 John 2:3-6"
   text: string;
+  centered?: boolean;
+  preserveLines?: boolean;
 }
 
 export interface LiturgicalSection {
@@ -66,6 +68,8 @@ export interface LiturgicalHourData {
   liturgicalDayTitle: string;
   liturgicalHeading?: string;
   ribbonPlacement?: string[];
+  audioUrl?: string;
+  sourcePageUrl?: string;
   copyrightNote: string;
   sections: LiturgicalSection[];
   sources: SourceCitation[];
@@ -75,6 +79,7 @@ export interface LiturgicalHourData {
 export interface MassData {
   date: string;
   liturgicalDayTitle: string;
+  sourcePageUrl?: string;
   copyrightNote: string;
   sections: LiturgicalSection[];
   sources: SourceCitation[];

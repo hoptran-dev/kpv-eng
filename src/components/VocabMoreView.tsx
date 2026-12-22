@@ -12,6 +12,7 @@ import { OFFICIAL_LINKS } from '../data/defaults';
 import type { IpaDialect, ReaderSettings, VocabEntry } from '../types/liturgy';
 import { speakWord } from '../utils/speech';
 import type { CacheStats } from '../utils/storage';
+import { PWAInstallCard } from './PWAInstallCard';
 
 interface VocabMoreViewProps {
   vocab: VocabEntry[];
@@ -227,6 +228,14 @@ export function VocabMoreView({
             })}
           </div>
         )}
+      </section>
+
+      {/* Install on iPhone & Mobile */}
+      <section className="space-y-2.5">
+        <h2 className="text-[13px] font-semibold" style={{ color: 'var(--reader-secondary)' }}>
+          Mobile App · iPhone &amp; Android
+        </h2>
+        <PWAInstallCard />
       </section>
 
       {/* Appearance & Typography Launcher */}

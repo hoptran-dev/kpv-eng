@@ -3,6 +3,7 @@ import { HOUR_OPTIONS, OFFICIAL_LINKS } from '../data/defaults';
 import type { HourId, LiturgicalDay } from '../types/liturgy';
 import { formatDisplayDate, getVestmentMeta } from '../utils/liturgy';
 import sanctuaryImage from '../assets/images/liturgy_sanctuary_morning_1797930375237.jpg';
+import { PWAInstallCard } from './PWAInstallCard';
 
 interface TodayViewProps {
   selectedDate: string;
@@ -326,6 +327,9 @@ export function TodayView({
           </div>
         )}
       </section>
+
+      {/* Install on iPhone / Mobile Home Screen */}
+      <PWAInstallCard compact />
     </div>
   );
 }

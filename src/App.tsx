@@ -5,6 +5,7 @@ import { BottomNav } from './components/BottomNav';
 import { DictionarySheet } from './components/DictionarySheet';
 import { HoursView } from './components/HoursView';
 import { MassView } from './components/MassView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { TodayView } from './components/TodayView';
 import { TopHeader } from './components/TopHeader';
 import { VocabMoreView } from './components/VocabMoreView';
@@ -641,7 +642,9 @@ export default function App() {
           onCycleDisplayMode={handleCycleDisplayMode}
         />
 
-        <main className={`flex-1 ${audioOpen ? 'pb-[148px]' : 'pb-[80px]'}`}>
+        <OfflineIndicator />
+
+        <main className={`flex-1 ${audioOpen ? 'pb-[168px]' : 'pb-[80px]'}`}>
           {activeTab === 'today' && (
             <TodayView
               selectedDate={selectedDate}
@@ -753,7 +756,9 @@ export default function App() {
           isPlaying={audioPlaying}
           rate={audioRate}
           title={audioTitle}
-          supported={speechSupported && activeSections.length > 0}
+          audioUrl={activeTab === 'hours' ? hourData?.audioUrl : undefined}
+          sourceUrl={activeTab === 'hours' ? hourData?.sourcePageUrl : massData?.sourcePageUrl}
+          supported={Boolean(activeTab === 'hours' && hourData?.audioUrl) || (speechSupported && activeSections.length > 0)}
           onTogglePlay={handleToggleAudioPlay}
           onChangeRate={handleChangeAudioRate}
           onClose={() => {

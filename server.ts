@@ -4,6 +4,9 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import type { HourId, LiturgicalHourData, MassData } from './src/types/liturgy.ts';
+import { computeLiturgicalDay } from './src/utils/romanCalendar.ts';
+import { fetchLiveDivineOfficeHour, fetchLiveIBreviaryMass } from './src/utils/officialSources.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -122,6 +125,9 @@ function handleApiError(res: Response, err: unknown, fallbackMessage: string) {
   });
 }
 
+const hourMemoryCache = new Map<string, LiturgicalHourData>();
+const massMemoryCache = new Map<string, MassData>();
+
 // 1. Daily Liturgical Calendar Overview
 app.post('/api/liturgy/day', async (req: Request, res: Response) => {
   try {
@@ -130,212 +136,65 @@ app.post('/api/liturgy/day', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Valid ISO date (YYYY-MM-DD) is required.' });
       return;
     }
-
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      tools: [{ type: 'google_search' }],
-      store: false,
-      system_instruction:
-        'You are a Roman Catholic liturgical scholar. Verify the General Roman Calendar (and USCCB/universal calendar notes) for the requested date using Google Search. Output strictly a single valid JSON object with no markdown prose outside JSON.',
-      input: `Find the accurate Catholic liturgical day for ${date}. Return ONLY valid JSON with these exact keys:
-{
-  "date": "${date}",
-  "title": "Official liturgical day title (e.g., Tuesday of the Fourth Week of Advent, or Memorial of Saint ...)",
-  "rank": "Solemnity | Feast | Memorial | Optional Memorial | Sunday | Weekday",
-  "season": "Advent | Christmas | Lent | Triduum | Easter | Ordinary Time",
-  "weekLabel": "e.g., Week IV of Advent",
-  "psalterWeek": "e.g., Psalter Week IV",
-  "vestmentColor": "green | purple | white | gold | red | rose",
-  "saintBrief": "2-3 reverent sentences on the Saint of the Day or the liturgical theme of the feria/season.",
-  "dailyReflection": "2 short sentences offering a contemplative spiritual takeaway for praying this day."
-}`,
-    });
-
-    const parsed = parseJsonPayload<Record<string, unknown>>(interaction.output_text || '');
-    const sources = extractCitations(interaction as unknown as { steps?: Array<Record<string, unknown>> });
-
-    res.json({
-      date,
-      title: String(parsed.title || `Liturgical Day · ${date}`),
-      rank: String(parsed.rank || 'Weekday'),
-      season: String(parsed.season || 'Ordinary Time'),
-      weekLabel: String(parsed.weekLabel || ''),
-      psalterWeek: String(parsed.psalterWeek || ''),
-      vestmentColor: String(parsed.vestmentColor || 'green'),
-      saintBrief: String(parsed.saintBrief || ''),
-      dailyReflection: String(parsed.dailyReflection || ''),
-      sources,
-      fetchedAt: new Date().toISOString(),
-    });
+    const day = computeLiturgicalDay(date);
+    res.json(day);
   } catch (err) {
     handleApiError(res, err, 'Failed to fetch liturgical day information.');
   }
 });
 
-// 2. Liturgy of the Hours (Divine Office)
+// 2. Liturgy of the Hours — Live original text & audio from DivineOffice.org
 app.post('/api/liturgy/hour', async (req: Request, res: Response) => {
   try {
-    const { date, hour, liturgicalDayTitle } = req.body ?? {};
+    const { date, hour, liturgicalDayTitle, forceRefresh } = req.body ?? {};
     const validHours = new Set(['readings', 'lauds', 'daytime', 'vespers', 'compline']);
     if (!isValidDateParam(date) || typeof hour !== 'string' || !validHours.has(hour)) {
       res.status(400).json({ error: 'Valid date and hour id are required.' });
       return;
     }
 
-    const hourMeta: Record<string, { title: string; latin: string }> = {
-      readings: { title: 'Office of Readings', latin: 'Officium Lectionis' },
-      lauds: { title: 'Morning Prayer', latin: 'Laudes Matutinae' },
-      daytime: { title: 'Daytime Prayer', latin: 'Hora Media' },
-      vespers: { title: 'Evening Prayer', latin: 'Vesperae' },
-      compline: { title: 'Night Prayer', latin: 'Completorium' },
-    };
-
-    const meta = hourMeta[hour];
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      tools: [{ type: 'google_search' }],
-      store: false,
-      system_instruction: `You are preparing a reverent, authentic Catholic Liturgy of the Hours (${meta.title}) guide in English.
-CRITICAL COPYRIGHT RULE: Do NOT fabricate scripture verses or reproduce large copyrighted ICEL/NABRE/Grail translations verbatim.
-- You MAY include traditional public-domain prayers (Lord's Prayer, Glory Be, Hail Mary, ancient Latin/English versicles ℣./℟., concise traditional antiphons).
-- For copyrighted Scripture readings, modern psalmody, or hymns, provide exact scriptural citations (book, chapter, verses), accurate poetic/psalmic structure or faithful concise summaries/paraphrases (marked clearly as a summary/reference when paraphrased), and note that the complete official English liturgical text is linked at divineoffice.org and ibreviary.com.
-Output strictly a single valid JSON object with no surrounding text.`,
-      input: `Search and verify the exact Roman Catholic Liturgy of the Hours (${meta.title}) 4-Week Psalter psalms, antiphons, hymn, reading, responsory, canticle, and prayers for ${date}${liturgicalDayTitle ? ` (${liturgicalDayTitle})` : ''}.
-Return ONLY valid JSON matching this shape:
-{
-  "liturgicalHeading": "e.g., Evening Prayer for December 22, Tuesday of the Fourth Week of Advent",
-  "ribbonPlacement": [
-    "Liturgy of the Hours · Ordinary & Proper of Seasons",
-    "Proper of Seasons: ...",
-    "Psalter: e.g., Tuesday, Week IV"
-  ],
-  "copyrightNote": "1 concise sentence noting citations, public-domain prayers, and official DivineOffice.org link.",
-  "sections": [
-    {
-      "id": "unique-kebab-id",
-      "title": "Empty string for the opening dialogue, then uppercase section titles: HYMN, PSALMODY, READING, RESPONSORY, CANTICLE OF MARY / ZECHARIAH / SIMEON, INTERCESSIONS, OUR FATHER, CONCLUDING PRAYER, DISMISSAL",
-      "subtitle": "Optional subtitle or biblical citation",
-      "blocks": [
-        {
-          "id": "unique-block-id",
-          "kind": "rubric | versicle | antiphon | hymn | psalm | reading | responsory | canticle | intercession | prayer | note",
-          "label": "Optional short label like Ant. 1, Psalm 137:1-6",
-          "reference": "Optional citation like 1 Thess 5:23-24",
-          "text": "Clean English text using real line breaks (\\n) and em-dash (— ) for responses, matching DivineOffice.org style."
-        }
-      ]
+    const cacheKey = `${date}:${hour}`;
+    if (!forceRefresh && hourMemoryCache.has(cacheKey)) {
+      res.json(hourMemoryCache.get(cacheKey));
+      return;
     }
-  ]
-}
-Include authentic Divine Office structure for ${meta.title}:
-- Opening section (title: ""): God, come to my assistance. / — Lord, make haste to help me. + Glory to the Father, and to the Son, and to the Holy Spirit: / — as it was in the beginning, is now, and will be for ever. Amen. Alleluia. (omit Alleluia during Lent)
-- HYMN
-- PSALMODY (exact 4-Week Roman Psalter psalms and canticle for this weekday and Psalter Week, with Ant. 1, 2, 3 and Glory to the Father... after each)
-- READING
-- RESPONSORY (with — response lines)
-- ${hour === 'lauds' ? 'CANTICLE OF ZECHARIAH' : hour === 'vespers' ? 'CANTICLE OF MARY' : hour === 'compline' ? 'CANTICLE OF SIMEON' : 'SECOND READING / MEDITATION'}
-- INTERCESSIONS
-- OUR FATHER
-- CONCLUDING PRAYER
-- DISMISSAL`,
-    });
 
-    const parsed = parseJsonPayload<Record<string, unknown>>(interaction.output_text || '');
-    const sources = extractCitations(interaction as unknown as { steps?: Array<Record<string, unknown>> });
-
-    res.json({
+    const day = computeLiturgicalDay(date);
+    const data = await fetchLiveDivineOfficeHour(
       date,
-      hour,
-      hourTitle: meta.title,
-      latinTitle: meta.latin,
-      liturgicalDayTitle: String(liturgicalDayTitle || `Liturgical Day · ${date}`),
-      liturgicalHeading:
-        typeof parsed.liturgicalHeading === 'string' ? parsed.liturgicalHeading : undefined,
-      ribbonPlacement: Array.isArray(parsed.ribbonPlacement)
-        ? parsed.ribbonPlacement.map((line) => String(line))
-        : undefined,
-      copyrightNote: String(
-        parsed.copyrightNote ||
-          'Includes exact liturgical citations, public-domain prayers, and reverent summaries. Use the official source links below for full licensed translations and audio.'
-      ),
-      sections: Array.isArray(parsed.sections) ? parsed.sections : [],
-      sources,
-      fetchedAt: new Date().toISOString(),
-    });
+      hour as HourId,
+      typeof liturgicalDayTitle === 'string' && liturgicalDayTitle ? liturgicalDayTitle : day.title
+    );
+    hourMemoryCache.set(cacheKey, data);
+    res.json(data);
   } catch (err) {
-    handleApiError(res, err, 'Failed to fetch Liturgy of the Hours content.');
+    handleApiError(res, err, 'Failed to fetch original Hour from DivineOffice.org.');
   }
 });
 
-// 3. Daily Mass Readings
+// 3. Daily Mass Readings — Live original English readings from iBreviary.com
 app.post('/api/liturgy/mass', async (req: Request, res: Response) => {
   try {
-    const { date, liturgicalDayTitle } = req.body ?? {};
+    const { date, liturgicalDayTitle, forceRefresh } = req.body ?? {};
     if (!isValidDateParam(date)) {
       res.status(400).json({ error: 'Valid ISO date (YYYY-MM-DD) is required.' });
       return;
     }
 
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      tools: [{ type: 'google_search' }],
-      store: false,
-      system_instruction: `You are a Roman Catholic liturgical assistant preparing the Daily Mass Readings guide in English.
-CRITICAL COPYRIGHT RULE: Do NOT fabricate scripture verses or reproduce large copyrighted NABRE/Lectionary/Roman Missal texts verbatim.
-- Verify the EXACT scriptural citations for ${date} (First Reading, Responsorial Psalm, Second Reading if Sunday/Solemnity/Feast, Gospel Acclamation verse, Gospel).
-- Provide reverent, accurate summaries/themes and key liturgical antiphons/responses (clearly labeled where paraphrased) alongside traditional short dialogue phrases (e.g., "The Word of the Lord. Thanks be to God.", "✠ A reading from the holy Gospel according to...").
-Output strictly a single valid JSON object with no prose outside JSON.`,
-      input: `Search and verify the exact Catholic Daily Mass Readings (USCCB / Roman Lectionary) for ${date}${liturgicalDayTitle ? ` (${liturgicalDayTitle})` : ''}.
-Return ONLY valid JSON matching this shape:
-{
-  "copyrightNote": "1 concise sentence explaining that exact Lectionary citations and reverent summaries are shown here, with direct links below to iBreviary and official readings.",
-  "sections": [
-    {
-      "id": "unique-section-id",
-      "title": "Section title",
-      "subtitle": "Optional scripture citation or liturgical note",
-      "blocks": [
-        {
-          "id": "unique-block-id",
-          "kind": "rubric | versicle | antiphon | reading | psalm | acclamation | prayer | note",
-          "label": "Optional short label like ℟., ✠, Collect, Reading I",
-          "reference": "Optional citation",
-          "text": "Clean English text with \\n line breaks where poetic."
-        }
-      ]
+    if (!forceRefresh && massMemoryCache.has(date)) {
+      res.json(massMemoryCache.get(date));
+      return;
     }
-  ]
-}
-Include these authentic Mass parts in order:
-1. Entrance Antiphon & Collect (Opening Prayer theme/summary + citation)
-2. First Reading (exact book/chapter:verses + faithful summary/key message + "The Word of the Lord. / Thanks be to God.")
-3. Responsorial Psalm (exact Psalm number + ℟. response refrain summary + stanza themes)
-4. Second Reading (ONLY include if applicable for this date's Sunday/Solemnity/Feast; otherwise omit)
-5. Gospel Acclamation (Alleluia / Lenten acclamation + verse reference)
-6. Gospel (✠ introduction with exact Evangelist & citation + faithful narrative summary + concluding dialogue)
-7. Prayer over the Offerings & Preface (theme/summary)
-8. Communion Antiphon & Prayer after Communion (theme/citation)`,
-    });
 
-    const parsed = parseJsonPayload<Record<string, unknown>>(interaction.output_text || '');
-    const sources = extractCitations(interaction as unknown as { steps?: Array<Record<string, unknown>> });
-
-    res.json({
+    const day = computeLiturgicalDay(date);
+    const data = await fetchLiveIBreviaryMass(
       date,
-      liturgicalDayTitle: String(liturgicalDayTitle || `Liturgical Day · ${date}`),
-      copyrightNote: String(
-        parsed.copyrightNote ||
-          'Exact Lectionary citations, liturgical structure, and reverent summaries are displayed here. Open iBreviary below for the complete official readings.'
-      ),
-      sections: Array.isArray(parsed.sections) ? parsed.sections : [],
-      sources,
-      fetchedAt: new Date().toISOString(),
-    });
+      typeof liturgicalDayTitle === 'string' && liturgicalDayTitle ? liturgicalDayTitle : day.title
+    );
+    massMemoryCache.set(date, data);
+    res.json(data);
   } catch (err) {
-    handleApiError(res, err, 'Failed to fetch Daily Mass Readings.');
+    handleApiError(res, err, 'Failed to fetch Daily Mass Readings from iBreviary.');
   }
 });
 

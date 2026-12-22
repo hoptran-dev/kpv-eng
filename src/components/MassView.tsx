@@ -151,18 +151,6 @@ export function MassView({
 
       {massData && (
         <article className="space-y-7 pb-6">
-          {massData.copyrightNote && (
-            <p
-              className="text-[12.5px] leading-relaxed p-3 rounded-xl"
-              style={{
-                backgroundColor: 'var(--reader-surface)',
-                color: 'var(--reader-secondary)',
-              }}
-            >
-              {massData.copyrightNote}
-            </p>
-          )}
-
           {massData.sections.map((section) => (
             <section key={section.id} className="space-y-3">
               <div className="pb-1 border-b" style={{ borderColor: 'var(--reader-border)' }}>
@@ -179,7 +167,7 @@ export function MassView({
                 )}
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {section.blocks.map((block) => (
                   <LiturgyBlockView
                     key={block.id}
@@ -204,6 +192,11 @@ export function MassView({
             className="pt-4 border-t space-y-2.5"
             style={{ borderColor: 'var(--reader-border)' }}
           >
+            {massData.copyrightNote && (
+              <p className="text-[12px] leading-relaxed" style={{ color: 'var(--reader-secondary)' }}>
+                {massData.copyrightNote}
+              </p>
+            )}
             <a
               href={OFFICIAL_LINKS.iBreviary}
               target="_blank"

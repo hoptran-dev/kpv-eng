@@ -14,7 +14,7 @@ import type {
 import { hashShort } from './tokenizer';
 
 const SETTINGS_PREFIX = 'horae_v1:';
-const CACHE_PREFIX = 'horae_v2:';
+const CACHE_PREFIX = 'horae_v3:';
 const KEYS = {
   settings: `${SETTINGS_PREFIX}settings`,
   vocab: `${SETTINGS_PREFIX}vocab`,

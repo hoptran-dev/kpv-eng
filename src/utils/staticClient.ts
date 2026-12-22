@@ -481,11 +481,38 @@ export async function fetchStaticLiturgicalDay(date: string): Promise<Liturgical
 const GLORY_BE_RESPONSE =
   'Glory to the Father, and to the Son, and to the Holy Spirit:\n— as it was in the beginning, is now, and will be for ever. Amen.';
 
+async function fetchPrefetchedJson<T>(relativePath: string): Promise<T | null> {
+  try {
+    const base =
+      typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+        ? import.meta.env.BASE_URL
+        : '/';
+    const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+    const res = await fetch(`${normalizedBase}${relativePath}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchStaticLiturgicalHour(
   date: string,
   hour: HourId,
   liturgicalDayTitle?: string
 ): Promise<LiturgicalHourData> {
+  // Prefer pre-fetched authentic DivineOffice.org JSON (synced by GitHub Actions daily)
+  const prefetched = await fetchPrefetchedJson<LiturgicalHourData>(
+    `liturgy-data/${date}/hour-${hour}.json`
+  );
+  if (prefetched && Array.isArray(prefetched.sections) && prefetched.sections.length > 0) {
+    return prefetched;
+  }
+
   const day = computeLiturgicalDay(date);
   const parsedDate = parseIsoDate(date);
   const month = parsedDate.getMonth() + 1;
@@ -870,6 +897,12 @@ export async function fetchStaticMassReadings(
   date: string,
   liturgicalDayTitle?: string
 ): Promise<MassData> {
+  // Prefer pre-fetched authentic iBreviary English Mass Readings JSON
+  const prefetched = await fetchPrefetchedJson<MassData>(`liturgy-data/${date}/mass.json`);
+  if (prefetched && Array.isArray(prefetched.sections) && prefetched.sections.length > 0) {
+    return prefetched;
+  }
+
   const day = computeLiturgicalDay(date);
   const parsedDate = parseIsoDate(date);
   const month = parsedDate.getMonth() + 1;

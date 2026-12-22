@@ -34,27 +34,56 @@ export function LiturgyBlockView({
   const isRubric = block.kind === 'rubric';
   const isNote = block.kind === 'note';
   const isAntiphon = block.kind === 'antiphon';
-  const isPoetic = block.kind === 'psalm' || block.kind === 'hymn' || block.kind === 'canticle';
+  const isPoetic =
+    block.kind === 'psalm' ||
+    block.kind === 'hymn' ||
+    block.kind === 'canticle' ||
+    block.kind === 'responsory' ||
+    block.kind === 'versicle';
+  const keepOriginalLines = Boolean(block.preserveLines) || isPoetic || block.text.includes('\n');
+  const enBaseClass = `reader-text-en ${keepOriginalLines ? 'liturgy-preserve-lines' : ''} ${
+    isAntiphon ? 'italic' : ''
+  }`;
 
   if (isRubric) {
+    const lines = block.text.split('\n');
     return (
-      <p
-        className="text-[13.5px] italic leading-relaxed"
-        style={{ color: 'var(--reader-rubric)', fontFamily: 'var(--reader-font-en)' }}
+      <div
+        className={`${block.centered ? 'text-center py-1' : 'text-left'} space-y-0.5 text-[14.5px] leading-snug`}
+        style={{ fontFamily: 'var(--reader-font-en)' }}
       >
-        {block.label ? <span className="font-semibold not-italic mr-1.5">{block.label}</span> : null}
-        {block.text}
-      </p>
+        {block.label && (
+          <p className="font-medium" style={{ color: 'var(--reader-rubric)' }}>
+            {block.label}
+          </p>
+        )}
+        {lines.map((line, idx) => {
+          const isSubEpigraph =
+            block.centered && ((block.label && idx >= 1) || (!block.label && idx >= 2));
+          return (
+            <p
+              key={idx}
+              className={isSubEpigraph ? 'italic text-[13.5px]' : ''}
+              style={{
+                color: isSubEpigraph ? 'var(--reader-secondary)' : 'var(--reader-rubric)',
+              }}
+            >
+              {line}
+            </p>
+          );
+        })}
+      </div>
     );
   }
 
   if (isNote) {
     return (
       <p
-        className="text-[13px] leading-relaxed italic py-2 px-3 rounded-xl"
+        className="text-[13.5px] leading-relaxed italic py-2 px-3 rounded-xl whitespace-pre-line"
         style={{
           color: 'var(--reader-secondary)',
           backgroundColor: 'var(--reader-surface)',
+          fontFamily: 'var(--reader-font-en)',
         }}
       >
         {block.text}
@@ -64,10 +93,10 @@ export function LiturgyBlockView({
 
   const labelEl =
     block.label || block.reference ? (
-      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-1">
+      <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 mb-0.5">
         {block.label && (
           <span
-            className="text-[12.5px] font-semibold tracking-wide"
+            className="text-[13.5px] font-medium"
             style={{ color: 'var(--reader-rubric)', fontFamily: 'var(--reader-font-en)' }}
           >
             {block.label}
@@ -90,13 +119,13 @@ export function LiturgyBlockView({
       return (
         <div className="space-y-2">
           {labelEl}
-          <div className="reader-text-en">
+          <div className={enBaseClass}>
             <TappableText
               text={block.text}
               tapEnabled={tapToLookup}
               selectedWord={selectedWord}
               onWordClick={onWordClick}
-              preserveNewlines={isPoetic || block.text.includes('\n')}
+              preserveNewlines={keepOriginalLines}
             />
           </div>
           <div className="space-y-1.5 pt-1" aria-label="Loading phonetic transcription">
@@ -111,10 +140,10 @@ export function LiturgyBlockView({
       return (
         <div className="space-y-1">
           {labelEl}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {ipaLines.map((line) => (
               <div key={line.id} className="space-y-0.5">
-                <div className={`reader-text-en ${isAntiphon ? 'italic' : ''}`}>
+                <div className={`reader-text-en liturgy-preserve-lines ${isAntiphon ? 'italic' : ''}`}>
                   <TappableText
                     text={line.en}
                     tapEnabled={tapToLookup}
@@ -135,13 +164,13 @@ export function LiturgyBlockView({
   // EN + VI Parallel mode
   if (displayMode === 'en-vi') {
     const englishContent = (
-      <div className={`reader-text-en ${isAntiphon ? 'italic' : ''}`}>
+      <div className={enBaseClass}>
         <TappableText
           text={block.text}
           tapEnabled={tapToLookup}
           selectedWord={selectedWord}
           onWordClick={onWordClick}
-          preserveNewlines={isPoetic || block.text.includes('\n')}
+          preserveNewlines={keepOriginalLines}
         />
       </div>
     );
@@ -153,7 +182,7 @@ export function LiturgyBlockView({
           <div className="h-3.5 w-3/4 rounded shimmer-bar" />
         </div>
       ) : viText ? (
-        <div className="reader-text-vi whitespace-pre-line">{viText}</div>
+        <div className="reader-text-vi liturgy-preserve-lines">{viText}</div>
       ) : null;
 
     if (bilingualLayout === 'side-by-side') {
@@ -177,7 +206,7 @@ export function LiturgyBlockView({
         {englishContent}
         {vietnameseContent && (
           <div
-            className="pt-1.5 pb-2 border-b"
+            className="pt-1 pb-2 border-b"
             style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 55%, transparent)' }}
           >
             {vietnameseContent}
@@ -189,15 +218,15 @@ export function LiturgyBlockView({
 
   // Pure EN mode
   return (
-    <div className={isPoetic ? 'space-y-1' : ''}>
+    <div className={isPoetic ? 'space-y-0.5' : ''}>
       {labelEl}
-      <div className={`reader-text-en ${isAntiphon ? 'italic' : ''}`}>
+      <div className={enBaseClass}>
         <TappableText
           text={block.text}
           tapEnabled={tapToLookup}
           selectedWord={selectedWord}
           onWordClick={onWordClick}
-          preserveNewlines={isPoetic || block.text.includes('\n')}
+          preserveNewlines={keepOriginalLines}
         />
       </div>
     </div>

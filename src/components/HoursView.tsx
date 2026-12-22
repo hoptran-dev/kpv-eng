@@ -213,15 +213,19 @@ export function HoursView({
           {/* Ribbon Placement (Divine Office style) */}
           {hourData.ribbonPlacement && hourData.ribbonPlacement.length > 0 && (
             <div
-              className="space-y-0.5 text-[15px] leading-relaxed"
+              className="space-y-0.5 text-[15.5px] leading-[1.42]"
               style={{ fontFamily: 'var(--reader-font-en)' }}
             >
               <p style={{ color: 'var(--reader-rubric)' }}>Ribbon Placement:</p>
-              {hourData.ribbonPlacement.map((line, i) => (
-                <p key={i} style={{ color: 'var(--reader-text)' }}>
-                  {line}
-                </p>
-              ))}
+              {hourData.ribbonPlacement.map((line, i) =>
+                line === '' ? (
+                  <div key={i} className="h-2.5" aria-hidden="true" />
+                ) : (
+                  <p key={i} style={{ color: 'var(--reader-text)' }}>
+                    {line}
+                  </p>
+                )
+              )}
             </div>
           )}
 
@@ -291,7 +295,7 @@ export function HoursView({
             )}
 
             <a
-              href={OFFICIAL_LINKS.divineOffice}
+              href={hourData.sourcePageUrl || OFFICIAL_LINKS.divineOffice}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full min-h-[46px] px-4 rounded-xl border flex items-center justify-center gap-2 text-[14px] font-medium hover:opacity-80 transition-opacity"

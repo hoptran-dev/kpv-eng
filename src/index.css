@@ -11,9 +11,9 @@
   --reader-rubric: #8b1e24;
   --reader-font-en: "Crimson Pro", Georgia, serif;
   --reader-font-sub: "Be Vietnam Pro", system-ui, sans-serif;
-  --reader-size-en: 19px;
-  --reader-size-sub-ratio: 0.86;
-  --reader-line-height: 1.72;
+  --reader-size-en: 17px;
+  --reader-size-sub-ratio: 0.88;
+  --reader-line-height: 1.48;
   --reader-letter-spacing: 0em;
   --reader-weight-en: 400;
   --reader-align: left;
@@ -70,6 +70,13 @@
   font-weight: var(--reader-weight-en);
   text-align: var(--reader-align);
   color: var(--reader-text);
+}
+
+.liturgy-preserve-lines {
+  text-align: left !important;
+  white-space: pre-wrap;
+  word-spacing: normal;
+  text-wrap: normal;
 }
 
 .reader-text-vi {
