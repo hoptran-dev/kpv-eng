@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: process.env.VITE_BASE_PATH
+      ? `${process.env.VITE_BASE_PATH.replace(/\/+$/, '')}/`
+      : '/',
     plugins: [
       react(),
       tailwindcss(),

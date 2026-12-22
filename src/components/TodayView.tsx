@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, ExternalLink, RefreshCw } from 'lucide-react';
 import { HOUR_OPTIONS, OFFICIAL_LINKS } from '../data/defaults';
 import type { HourId, LiturgicalDay } from '../types/liturgy';
 import { formatDisplayDate, getVestmentMeta } from '../utils/liturgy';
+import sanctuaryImage from '../assets/images/liturgy_sanctuary_morning_1797930375237.jpg';
 
 interface TodayViewProps {
   selectedDate: string;
@@ -14,7 +15,7 @@ interface TodayViewProps {
   onOpenMass: () => void;
 }
 
-const SANCTUARY_IMAGE = '/src/assets/images/liturgy_sanctuary_morning_1797930375237.jpg';
+const SANCTUARY_IMAGE = sanctuaryImage;
 
 export function TodayView({
   selectedDate,
