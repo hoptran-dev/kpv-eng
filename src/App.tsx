@@ -110,6 +110,10 @@ export default function App() {
   const [ipaMap, setIpaMap] = useState<IpaBlockMap>({});
   const [ipaLoadingIds, setIpaLoadingIds] = useState<Set<string>>(new Set());
   const [subError, setSubError] = useState<string | null>(null);
+  const translationAbortRef = useRef<AbortController | null>(null);
+  const translationRunIdRef = useRef(0);
+  const ipaAbortRef = useRef<AbortController | null>(null);
+  const ipaRunIdRef = useRef(0);
 
   // Modals / Drawers
   const [appearanceOpen, setAppearanceOpen] = useState(false);
@@ -352,15 +356,19 @@ export default function App() {
     return [];
   }, [activeTab, hourData, massData, selectedDate, selectedHour]);
 
-  // Hydrate cached translations & IPA whenever scope changes
+  // Hydrate cached translations & IPA whenever scope changes, and abort in-flight sub-mode fetches
   useEffect(() => {
+    translationAbortRef.current?.abort();
+    ipaAbortRef.current?.abort();
+    setTranslationLoadingIds(new Set());
+    setIpaLoadingIds(new Set());
     if (!activeScopeKey) return;
     setTranslations(loadCachedTranslations(activeScopeKey));
     setIpaMap(loadCachedIpa(activeScopeKey, settings.ipaDialect));
     setSubError(null);
   }, [activeScopeKey, settings.ipaDialect]);
 
-  // Ensure EN+VI translations lazily
+  // Ensure EN+VI translations lazily with cancellation & staleness protection
   const ensureTranslations = useCallback(async () => {
     if (!activeScopeKey || activeSections.length === 0) return;
     const cached = loadCachedTranslations(activeScopeKey);
@@ -368,39 +376,74 @@ export default function App() {
     const missing = allBlocks.filter((b) => !cached[b.id]);
     if (missing.length === 0) {
       setTranslations(cached);
+      setTranslationLoadingIds(new Set());
+      setSubError(null);
       return;
     }
 
+    translationAbortRef.current?.abort();
+    const controller = new AbortController();
+    translationAbortRef.current = controller;
+    const runId = ++translationRunIdRef.current;
+
     setSubError(null);
     const missingIds = new Set(missing.map((b) => b.id));
-    setTranslationLoadingIds((prev) => new Set([...prev, ...missingIds]));
+    setTranslationLoadingIds(new Set(missingIds));
+
+    let failedCount = 0;
 
     try {
-      // Chunk to keep first-paint translations fast and responsive
-      for (let i = 0; i < missing.length; i += 5) {
-        const chunk = missing.slice(i, i + 5);
-        const result = await fetchVietnameseTranslations(chunk);
-        const merged = mergeCachedTranslations(activeScopeKey, result);
-        setTranslations({ ...merged });
+      // Translate in responsive 12-block batches so the first visible stanzas appear rapidly
+      for (let i = 0; i < missing.length; i += 12) {
+        if (controller.signal.aborted || translationRunIdRef.current !== runId) return;
+        const chunk = missing.slice(i, i + 12);
+        const result = await fetchVietnameseTranslations(chunk, controller.signal, activeScopeKey);
+        if (controller.signal.aborted || translationRunIdRef.current !== runId) return;
+
+        const validAdditions: TranslationMap = {};
+        for (const item of chunk) {
+          const translated = result[item.id];
+          if (typeof translated === 'string' && translated.trim()) {
+            validAdditions[item.id] = translated;
+          } else {
+            failedCount += 1;
+          }
+        }
+
+        if (Object.keys(validAdditions).length > 0) {
+          const merged = mergeCachedTranslations(activeScopeKey, validAdditions);
+          setTranslations({ ...merged });
+        }
+
         setTranslationLoadingIds((prev) => {
           const next = new Set(prev);
           for (const item of chunk) next.delete(item.id);
           return next;
         });
       }
-      refreshCacheStats();
+
+      if (translationRunIdRef.current === runId) {
+        refreshCacheStats();
+        if (failedCount > 0) {
+          setSubError(
+            failedCount === missing.length
+              ? 'Không thể tải bản dịch tiếng Việt lúc này. Vui lòng thử lại.'
+              : `Còn ${failedCount} đoạn chưa dịch được sang tiếng Việt. Chạm Thử lại.`
+          );
+        }
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Vietnamese translation failed.';
+      if (controller.signal.aborted || translationRunIdRef.current !== runId) return;
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Không thể tải bản dịch tiếng Việt lúc này. Vui lòng thử lại.';
       setSubError(msg);
-      setTranslationLoadingIds((prev) => {
-        const next = new Set(prev);
-        for (const id of missingIds) next.delete(id);
-        return next;
-      });
+      setTranslationLoadingIds(new Set());
     }
   }, [activeScopeKey, activeSections, refreshCacheStats]);
 
-  // Ensure EN+IPA transcriptions lazily
+  // Ensure EN+IPA transcriptions lazily with cancellation & staleness protection
   const ensureIpa = useCallback(async () => {
     if (!activeScopeKey || activeSections.length === 0) return;
     const dialect = settings.ipaDialect;
@@ -409,17 +452,25 @@ export default function App() {
     const missing = allBlocks.filter((b) => !cached[b.id]);
     if (missing.length === 0) {
       setIpaMap(cached);
+      setIpaLoadingIds(new Set());
       return;
     }
 
+    ipaAbortRef.current?.abort();
+    const controller = new AbortController();
+    ipaAbortRef.current = controller;
+    const runId = ++ipaRunIdRef.current;
+
     setSubError(null);
     const missingIds = new Set(missing.map((b) => b.id));
-    setIpaLoadingIds((prev) => new Set([...prev, ...missingIds]));
+    setIpaLoadingIds(new Set(missingIds));
 
     try {
       for (let i = 0; i < missing.length; i += 10) {
+        if (controller.signal.aborted || ipaRunIdRef.current !== runId) return;
         const chunk = missing.slice(i, i + 10);
-        const result = await fetchIpaTranscriptions(chunk, dialect);
+        const result = await fetchIpaTranscriptions(chunk, dialect, controller.signal);
+        if (controller.signal.aborted || ipaRunIdRef.current !== runId) return;
         const merged = mergeCachedIpa(activeScopeKey, dialect, result);
         setIpaMap({ ...merged });
         setIpaLoadingIds((prev) => {
@@ -428,15 +479,14 @@ export default function App() {
           return next;
         });
       }
-      refreshCacheStats();
+      if (ipaRunIdRef.current === runId) {
+        refreshCacheStats();
+      }
     } catch (err) {
+      if (controller.signal.aborted || ipaRunIdRef.current !== runId) return;
       const msg = err instanceof Error ? err.message : 'IPA transcription failed.';
       setSubError(msg);
-      setIpaLoadingIds((prev) => {
-        const next = new Set(prev);
-        for (const id of missingIds) next.delete(id);
-        return next;
-      });
+      setIpaLoadingIds(new Set());
     }
   }, [activeScopeKey, activeSections, settings.ipaDialect, refreshCacheStats]);
 
@@ -445,7 +495,14 @@ export default function App() {
       void ensureTranslations();
     } else if (displayMode === 'en-ipa' && activeSections.length > 0) {
       void ensureIpa();
+    } else {
+      translationAbortRef.current?.abort();
+      ipaAbortRef.current?.abort();
     }
+    return () => {
+      translationAbortRef.current?.abort();
+      ipaAbortRef.current?.abort();
+    };
   }, [displayMode, activeSections, ensureTranslations, ensureIpa]);
 
   // Tap-to-lookup word handler

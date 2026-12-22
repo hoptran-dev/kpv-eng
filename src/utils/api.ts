@@ -122,7 +122,8 @@ export async function fetchMassReadings(
 
 export async function fetchVietnameseTranslations(
   blocks: Array<{ id: string; text: string }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  scopeKey?: string
 ): Promise<TranslationMap> {
   try {
     const res = await postJson<{ translations: TranslationMap }>(
@@ -133,7 +134,7 @@ export async function fetchVietnameseTranslations(
     return res.translations ?? {};
   } catch (err) {
     if (err instanceof StaticHostUnavailableError) {
-      return fetchStaticVietnameseTranslations(blocks);
+      return fetchStaticVietnameseTranslations(blocks, signal, scopeKey);
     }
     throw err;
   }

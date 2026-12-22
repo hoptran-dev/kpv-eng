@@ -7,6 +7,11 @@ import { GoogleGenAI } from '@google/genai';
 import type { HourId, LiturgicalHourData, MassData } from './src/types/liturgy.ts';
 import { computeLiturgicalDay } from './src/utils/romanCalendar.ts';
 import { fetchLiveDivineOfficeHour, fetchLiveIBreviaryMass } from './src/utils/officialSources.ts';
+import {
+  isValidVietnameseTranslation,
+  matchTraditionalVi,
+  normalizeTranslatedText,
+} from './src/utils/translationHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -127,6 +132,7 @@ function handleApiError(res: Response, err: unknown, fallbackMessage: string) {
 
 const hourMemoryCache = new Map<string, LiturgicalHourData>();
 const massMemoryCache = new Map<string, MassData>();
+const translationMemoryCache = new Map<string, string>();
 
 // 1. Daily Liturgical Calendar Overview
 app.post('/api/liturgy/day', async (req: Request, res: Response) => {
@@ -207,51 +213,80 @@ app.post('/api/translate', async (req: Request, res: Response) => {
       return;
     }
 
-    const sanitizedBlocks = blocks.slice(0, 60).map((b: Record<string, unknown>) => ({
-      id: String(b.id || ''),
-      text: String(b.text || '').slice(0, 2000),
-    })).filter((b) => b.id && b.text);
-
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      store: false,
-      system_instruction:
-        'You are an expert Catholic liturgical translator from English to Vietnamese. Produce reverent, natural, standard Vietnamese Catholic phrasing (e.g., "Chúa", "Đức Giêsu Kitô", "Thánh Vịnh", "Đáp Ca", "Amen", "Vinh danh Chúa Cha", "Lạy Chúa xin mau phù giúp con"). Preserve line breaks (\\n) where poetic. Return exact 1-to-1 matching block IDs.',
-      input: `Translate each English liturgical block below into reverent Catholic Vietnamese. Return JSON with key "translations" containing objects { id, vi }:\n\n${JSON.stringify(sanitizedBlocks)}`,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            translations: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string' },
-                  vi: { type: 'string' },
-                },
-                required: ['id', 'vi'],
-              },
-            },
-          },
-          required: ['translations'],
-        },
-      },
-    });
-
-    const parsed = parseJsonPayload<{ translations: Array<{ id: string; vi: string }> }>(
-      interaction.output_text || '{}'
-    );
+    const sanitizedBlocks = blocks
+      .slice(0, 40)
+      .map((b: Record<string, unknown>) => ({
+        id: String(b.id || ''),
+        text: String(b.text || '').slice(0, 2200),
+      }))
+      .filter((b) => b.id && b.text.trim());
 
     const map: Record<string, string> = {};
-    for (const item of parsed.translations ?? []) {
-      if (item.id && item.vi) {
-        map[item.id] = item.vi;
+    const pending: Array<{ id: string; text: string }> = [];
+
+    for (const block of sanitizedBlocks) {
+      const traditional = matchTraditionalVi(block.text);
+      if (traditional) {
+        map[block.id] = traditional;
+        continue;
+      }
+      const cacheKey = block.text.trim();
+      const cached = translationMemoryCache.get(cacheKey);
+      if (cached) {
+        map[block.id] = cached;
+        continue;
+      }
+      pending.push(block);
+    }
+
+    if (pending.length > 0) {
+      const ai = getGeminiClient();
+      const interaction = await ai.interactions.create({
+        model: MODEL,
+        store: false,
+        generation_config: { thinking_level: 'minimal' },
+        system_instruction:
+          'You are an expert Catholic liturgical translator from English to Vietnamese. Produce reverent, natural, standard Vietnamese Catholic phrasing (e.g., "Chúa", "Đức Giêsu Kitô", "Thánh Vịnh", "Đáp Ca", "Amen", "Sáng danh Đức Chúa Cha", "Lạy Chúa Trời, xin tới giúp con"). CRITICAL: Whenever an English input block contains line breaks (\\n), you MUST preserve matching line breaks (\\n) in the Vietnamese translation so poetic stanzas, psalms, hymns, and versicles align line-by-line (never collapse multi-line verses into a single paragraph, and never add extra blank lines). Return exact 1-to-1 matching block IDs for every input item.',
+        input: `Translate each English liturgical block below into reverent Catholic Vietnamese, keeping \\n line breaks intact. Return JSON with key "translations" containing objects { id, vi }:\n\n${JSON.stringify(pending)}`,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              translations: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    vi: { type: 'string' },
+                  },
+                  required: ['id', 'vi'],
+                },
+              },
+            },
+            required: ['translations'],
+          },
+        },
+      });
+
+      const parsed = parseJsonPayload<{ translations: Array<{ id: string; vi: string }> }>(
+        interaction.output_text || '{}'
+      );
+
+      const pendingById = new Map(pending.map((p) => [p.id, p.text]));
+      for (const item of parsed.translations ?? []) {
+        const sourceEn = pendingById.get(item.id);
+        if (!sourceEn || !item.vi) continue;
+        const normalizedVi = normalizeTranslatedText(sourceEn, item.vi);
+        if (isValidVietnameseTranslation(sourceEn, normalizedVi)) {
+          map[item.id] = normalizedVi;
+          translationMemoryCache.set(sourceEn.trim(), normalizedVi);
+        }
       }
     }
+
     res.json({ translations: map });
   } catch (err) {
     handleApiError(res, err, 'Failed to translate liturgical section.');
@@ -282,6 +317,7 @@ app.post('/api/ipa', async (req: Request, res: Response) => {
     const interaction = await ai.interactions.create({
       model: MODEL,
       store: false,
+      generation_config: { thinking_level: 'minimal' },
       system_instruction: `You are a careful English phonetician specializing in ${accentLabel}. Break each input block into readable short lines (respecting existing line breaks for psalms/hymns, and splitting long prose sentences into natural breath/phrase lines of ~6-14 words). Provide accurate IPA enclosed in forward slashes /.../ directly for each line. Strip liturgical symbols like ℣., ℟., ✠ from the spoken IPA or leave them untouched in "en" and omit them from pronunciation.`,
       input: `Transcribe these English liturgical blocks into line-by-line ${accentLabel}. Preserve the exact block IDs:\n\n${JSON.stringify(sanitizedBlocks)}`,
       response_format: {
@@ -350,6 +386,7 @@ app.post('/api/lookup', async (req: Request, res: Response) => {
     const interaction = await ai.interactions.create({
       model: MODEL,
       store: false,
+      generation_config: { thinking_level: 'minimal' },
       system_instruction:
         'You are a concise, accurate English-Vietnamese dictionary editor with expertise in Catholic liturgical and biblical vocabulary. Provide accurate US and UK IPA, a crisp Vietnamese liturgical/contextual meaning first, then a common everyday meaning, plus one short natural example sentence and optional brief etymology/root note.',
       input: `Look up the English word "${cleanWord}" as used in this Catholic liturgical context:\n"${cleanContext}"\nReturn structured dictionary JSON.`,

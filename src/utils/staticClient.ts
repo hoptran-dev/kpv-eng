@@ -15,8 +15,12 @@ import type {
 import { parseIsoDate } from './liturgy';
 import { computeLiturgicalDay, O_ANTIPHONS } from './romanCalendar';
 import { tokenizeText } from './tokenizer';
-
-// Curated reverent Catholic Vietnamese translations for core traditional prayers
+import {
+  isValidVietnameseTranslation,
+  matchTraditionalVi,
+  normalizeTranslatedText,
+  splitTextForTranslation,
+} from './translationHelpers';
 const TRADITIONAL_VI: Array<[string, string]> = [
   [
     'God, come to my assistance.\n— Lord, make haste to help me.',
@@ -1069,63 +1073,122 @@ export async function fetchStaticMassReadings(
   };
 }
 
-async function translateChunkMyMemory(chunk: string): Promise<string> {
-  try {
+async function translateChunkMyMemory(chunk: string, signal?: AbortSignal): Promise<string | null> {
+  const attempt = async (): Promise<string | null> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|vi`;
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) return chunk;
-    const data = (await res.json()) as {
-      responseData?: { translatedText?: string };
-    };
-    return data.responseData?.translatedText || chunk;
-  } catch {
-    return chunk;
-  }
+    const onAbort = () => controller.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|vi&de=reader@horae-verbum.app`;
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        responseStatus?: number | string;
+        quotaFinished?: boolean;
+        responseData?: { translatedText?: string };
+      };
+      if (data.quotaFinished || (data.responseStatus && Number(data.responseStatus) !== 200)) {
+        return null;
+      }
+      const translated = data.responseData?.translatedText || '';
+      if (!isValidVietnameseTranslation(chunk, translated)) {
+        return null;
+      }
+      return translated;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    }
+  };
+
+  const first = await attempt();
+  if (first) return first;
+  if (signal?.aborted) return null;
+
+  // Brief backoff retry for transient network hiccups
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  if (signal?.aborted) return null;
+  return attempt();
 }
 
-async function translateSegmentMyMemory(text: string): Promise<string> {
+async function translateSegmentMyMemory(text: string, signal?: AbortSignal): Promise<string | null> {
   const normalized = text.trim();
-  for (const [en, vi] of TRADITIONAL_VI) {
-    if (en.toLowerCase() === normalized.toLowerCase()) return vi;
+  if (!normalized) return null;
+
+  const traditional = matchTraditionalVi(normalized);
+  if (traditional) return traditional;
+
+  const chunks = splitTextForTranslation(normalized, 360);
+  if (chunks.length === 0) return null;
+
+  const translatedChunks: string[] = [];
+  for (const chunk of chunks) {
+    if (signal?.aborted) return null;
+    const translated = await translateChunkMyMemory(chunk, signal);
+    if (!translated) return null;
+    translatedChunks.push(translated);
   }
 
-  if (normalized.length <= 440) {
-    return translateChunkMyMemory(normalized);
-  }
+  const joined = normalizeTranslatedText(normalized, translatedChunks.join('\n'));
+  return isValidVietnameseTranslation(normalized, joined) ? joined : null;
+}
 
-  // Group lines into <= 420-char batches and translate in parallel
-  const lines = normalized.split('\n');
-  const batches: string[] = [];
-  let current = '';
-  for (const line of lines) {
-    if (current && current.length + line.length + 1 > 420) {
-      batches.push(current);
-      current = line;
-    } else {
-      current = current ? `${current}\n${line}` : line;
-    }
-  }
-  if (current) batches.push(current);
+const prefetchedViCache = new Map<string, TranslationMap | null>();
 
-  const translatedBatches = await Promise.all(batches.map((b) => translateChunkMyMemory(b)));
-  return translatedBatches.join('\n');
+async function loadPrefetchedViMap(scopeKey?: string): Promise<TranslationMap | null> {
+  if (!scopeKey) return null;
+  if (prefetchedViCache.has(scopeKey)) return prefetchedViCache.get(scopeKey) ?? null;
+
+  let relativePath: string | null = null;
+  const hourMatch = scopeKey.match(/^hour:(\d{4}-\d{2}-\d{2}):([a-z]+)$/);
+  const massMatch = scopeKey.match(/^mass:(\d{4}-\d{2}-\d{2})$/);
+  if (hourMatch) {
+    relativePath = `liturgy-data/${hourMatch[1]}/vi-hour-${hourMatch[2]}.json`;
+  } else if (massMatch) {
+    relativePath = `liturgy-data/${massMatch[1]}/vi-mass.json`;
+  }
+  if (!relativePath) return null;
+
+  const data = await fetchPrefetchedJson<TranslationMap>(relativePath);
+  prefetchedViCache.set(scopeKey, data);
+  return data;
 }
 
 export async function fetchStaticVietnameseTranslations(
-  blocks: Array<{ id: string; text: string }>
+  blocks: Array<{ id: string; text: string }>,
+  signal?: AbortSignal,
+  scopeKey?: string
 ): Promise<TranslationMap> {
   const result: TranslationMap = {};
-  const concurrency = 4;
-  for (let i = 0; i < blocks.length; i += concurrency) {
-    const slice = blocks.slice(i, i + concurrency);
+  const prefetched = await loadPrefetchedViMap(scopeKey);
+  const remaining: Array<{ id: string; text: string }> = [];
+
+  for (const b of blocks) {
+    const pre = prefetched?.[b.id];
+    if (pre && isValidVietnameseTranslation(b.text, pre)) {
+      result[b.id] = pre;
+    } else {
+      remaining.push(b);
+    }
+  }
+
+  const concurrency = 2;
+  for (let i = 0; i < remaining.length; i += concurrency) {
+    if (signal?.aborted) break;
+    const slice = remaining.slice(i, i + concurrency);
     const translated = await Promise.all(
-      slice.map(async (b) => ({ id: b.id, vi: await translateSegmentMyMemory(b.text) }))
+      slice.map(async (b) => ({
+        id: b.id,
+        vi: await translateSegmentMyMemory(b.text, signal),
+      }))
     );
     for (const item of translated) {
-      result[item.id] = item.vi;
+      if (item.vi) {
+        result[item.id] = item.vi;
+      }
     }
   }
   return result;
@@ -1318,7 +1381,7 @@ export async function fetchStaticWordLookup(
 
   const [viWord, viDef] = await Promise.all([
     translateSegmentMyMemory(clean),
-    englishDef ? translateSegmentMyMemory(englishDef) : Promise.resolve(''),
+    englishDef ? translateSegmentMyMemory(englishDef) : Promise.resolve(null),
   ]);
 
   return {
@@ -1327,8 +1390,8 @@ export async function fetchStaticWordLookup(
     partOfSpeech,
     ipaUs: ipaUs || `/${lower}/`,
     ipaUk: ipaUk || ipaUs || `/${lower}/`,
-    viLiturgical: viWord,
-    viEveryday: viDef || viWord,
+    viLiturgical: viWord || clean,
+    viEveryday: viDef || viWord || clean,
     example: example || context.slice(0, 140),
     note: englishDef ? `EN: ${englishDef}` : undefined,
   };

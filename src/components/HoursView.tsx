@@ -209,7 +209,7 @@ export function HoursView({
 
       {/* Liturgical Sections */}
       {hourData && (
-        <article className="space-y-6 pb-6">
+        <article className="space-y-9 pb-8">
           {/* Ribbon Placement (Divine Office style) */}
           {hourData.ribbonPlacement && hourData.ribbonPlacement.length > 0 && (
             <div
@@ -219,7 +219,7 @@ export function HoursView({
               <p style={{ color: 'var(--reader-rubric)' }}>Ribbon Placement:</p>
               {hourData.ribbonPlacement.map((line, i) =>
                 line === '' ? (
-                  <div key={i} className="h-2.5" aria-hidden="true" />
+                  <div key={i} className="h-3" aria-hidden="true" />
                 ) : (
                   <p key={i} style={{ color: 'var(--reader-text)' }}>
                     {line}
@@ -232,7 +232,7 @@ export function HoursView({
           {/* Liturgical Day Red Heading */}
           {(hourData.liturgicalHeading || hourData.liturgicalDayTitle) && (
             <p
-              className="text-[17.5px] leading-snug font-normal pt-1"
+              className="text-[17.5px] leading-snug font-normal"
               style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-rubric)' }}
             >
               {hourData.liturgicalHeading || `${hourData.hourTitle} · ${hourData.liturgicalDayTitle}`}
@@ -240,7 +240,7 @@ export function HoursView({
           )}
 
           {hourData.sections.map((section) => (
-            <section key={section.id} className="space-y-3.5">
+            <section key={section.id} className="space-y-4">
               {section.title && (
                 <div className="pt-1 space-y-0.5">
                   <h2
@@ -251,7 +251,7 @@ export function HoursView({
                   </h2>
                   {section.subtitle && (
                     <p
-                      className="text-[13px] italic"
+                      className="text-[13.5px] italic"
                       style={{ color: 'var(--reader-secondary)', fontFamily: 'var(--reader-font-en)' }}
                     >
                       {section.subtitle}
@@ -260,7 +260,7 @@ export function HoursView({
                 </div>
               )}
 
-              <div className="space-y-4">
+              <div className={displayMode === 'en-vi' ? 'space-y-7' : 'space-y-6'}>
                 {section.blocks.map((block) => (
                   <LiturgyBlockView
                     key={block.id}

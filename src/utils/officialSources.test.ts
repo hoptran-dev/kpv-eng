@@ -29,13 +29,18 @@ test('parseDivineOfficeHourHtml extracts ribbon placement, heading, audioUrl, an
       <p><span style="color: #ff0000;">Ribbon Placement:</span><br />Liturgy of the Hours Vol. I:<br />Ordinary: 667<br />Psalter: Tuesday, Week IV, 1094</p>
       <p>Christian Prayer:<br />Ordinary: 694</p>
       <p><span style="color: #ff0000;">Evening Prayer for December 22, Tuesday in the 4th Week of Advent</span></p>
-      <p>God, come to my assistance.<br /><span style="color: #ff0000;">&#8212;</span> Lord, make haste to help me.</p>
+      <p>God, come to my assistance.<br />
+<span style="color: #ff0000;">&#8212;</span> Lord, make haste to help me.</p>
       <p><span style="color: #ff0000;">HYMN</span></p>
-      <p>My soul doth magnify the Lord<br />and my spirit rejoiced in God my Saviour.</p>
+      <p>My soul doth magnify the Lord<br />
+and my spirit rejoiced in God my Saviour.</p>
       <p><span style="color: #ff0000;">PSALMODY</span></p>
       <p><span style="color: #ff0000;">Ant. 1 </span> The Lord will come from his holy place to save his people.</p>
-      <p style="text-align: center;"><span style="color: #ff0000;">Psalm 137:1-6<br />By the rivers of Babylon</span><br /><em>The Babylonian captivity...</em></p>
-      <p>By the rivers of Babylon<br />there we sat and wept,</p>
+      <p style="text-align: center;"><span style="color: #ff0000;">Psalm 137:1-6<br />
+By the rivers of Babylon</span><br />
+<em>The Babylonian captivity...</em></p>
+      <p>By the rivers of Babylon<br />
+there we sat and wept,</p>
       <p><span style="color: #ff0000;">READING </span> James 5:7-8, 9b</p>
       <p>Be patient, my brothers, until the coming of the Lord.</p>
       <!--[googlesitekit-end-of-content]-->
@@ -57,12 +62,18 @@ test('parseDivineOfficeHourHtml extracts ribbon placement, heading, audioUrl, an
   );
   assert.ok(parsed.ribbonPlacement?.includes('Psalter: Tuesday, Week IV, 1094'));
   assert.ok(parsed.ribbonPlacement?.includes('Christian Prayer:'));
+  const openingSec = parsed.sections.find((s) => s.id === 'opening');
+  assert.equal(
+    openingSec?.blocks[0].text,
+    'God, come to my assistance.\n— Lord, make haste to help me.'
+  );
   const hymnSec = parsed.sections.find((s) => s.title === 'HYMN');
   assert.ok(hymnSec);
   assert.equal(
     hymnSec.blocks[0].text,
     'My soul doth magnify the Lord\nand my spirit rejoiced in God my Saviour.'
   );
+  assert.ok(!hymnSec.blocks[0].text.includes('\n\n'));
   const readingSec = parsed.sections.find((s) => s.title === 'READING');
   assert.equal(readingSec?.subtitle, 'James 5:7-8, 9b');
   // Donation banner after end-of-content must be excluded

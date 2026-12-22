@@ -82,9 +82,19 @@
 .reader-text-vi {
   font-family: var(--reader-font-sub);
   font-size: calc(var(--reader-size-en) * var(--reader-size-sub-ratio));
-  line-height: calc(var(--reader-line-height) * 0.94);
+  line-height: 1.56;
   color: var(--reader-secondary);
   text-align: var(--reader-align);
+}
+
+.bilingual-col-en .reader-text-en {
+  font-size: clamp(14.5px, calc(var(--reader-size-en) * 0.88), 18px);
+  line-height: 1.48;
+}
+
+.bilingual-col-vi .reader-text-vi {
+  font-size: clamp(13px, calc(var(--reader-size-en) * var(--reader-size-sub-ratio) * 0.9), 16px);
+  line-height: 1.5;
 }
 
 .reader-text-ipa {

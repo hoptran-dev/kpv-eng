@@ -42,31 +42,48 @@ export function decodeHtmlEntities(input: string): string {
 }
 
 function htmlParagraphToLines(innerHtml: string, preserveIndent = false): string {
-  const withBreaks = innerHtml
-    .replace(/<br\s*\/?>/gi, '\n')
+  // In HTML, raw source newlines (\r\n or \n) inside <p> are whitespace, NOT line breaks.
+  // Only explicit <br> tags produce visual line breaks.
+  let prepared = innerHtml.replace(/\r?\n/g, ' ');
+
+  // When preserving poetic hanging indentation (iBreviary), mark &nbsp; runs before stripping spaces
+  if (preserveIndent) {
+    prepared = prepared.replace(/&nbsp;/gi, '\u00A0');
+  }
+
+  const withBreaks = prepared
+    .replace(/[ \t]*<br\s*\/?>[ \t]*/gi, '\n')
     .replace(/<\/?(span|strong|em|b|i|a|small|sup|sub|font)[^>]*>/gi, '')
     .replace(/<[^>]+>/g, '');
 
   const decoded = decodeHtmlEntities(withBreaks);
   const rawLines = decoded.split('\n');
   const cleanedLines = rawLines.map((line) => {
-    const trimmedRight = line.replace(/\s+$/g, '');
+    const trimmedRight = line.replace(/[ \t\u00A0]+$/g, '');
     if (!preserveIndent) {
-      return trimmedRight.replace(/^\s+/g, '').replace(/[ \t]{2,}/g, ' ');
+      return trimmedRight.replace(/^[ \t\u00A0]+/g, '').replace(/[ \t\u00A0]{2,}/g, ' ');
     }
-    const indentMatch = trimmedRight.match(/^([ \t]+)/);
-    const hasIndent = indentMatch && indentMatch[1].length >= 2;
-    const body = trimmedRight.trim().replace(/[ \t]{2,}/g, ' ');
+    const indentMatch = trimmedRight.match(/^([\u00A0 \t]+)/);
+    const leadingRaw = indentMatch ? indentMatch[1] : '';
+    const hasIndent =
+      (leadingRaw.match(/\u00A0/g)?.length ?? 0) >= 2 || leadingRaw.length >= 2;
+    const body = trimmedRight.replace(/^[\u00A0 \t]+/g, '').replace(/[ \t\u00A0]{2,}/g, ' ');
     if (!body) return '';
     return hasIndent ? `   ${body}` : body;
   });
 
-  // Remove empty leading/trailing lines while preserving intentional paragraph spacing
+  // Remove empty leading/trailing lines and collapse 3+ consecutive breaks to at most 1 blank line
   while (cleanedLines.length > 0 && cleanedLines[0] === '') cleanedLines.shift();
   while (cleanedLines.length > 0 && cleanedLines[cleanedLines.length - 1] === '') {
     cleanedLines.pop();
   }
-  return cleanedLines.join('\n');
+
+  const normalized: string[] = [];
+  for (const line of cleanedLines) {
+    if (line === '' && normalized[normalized.length - 1] === '') continue;
+    normalized.push(line);
+  }
+  return normalized.join('\n');
 }
 
 export function parseDivineOfficeDayIndex(

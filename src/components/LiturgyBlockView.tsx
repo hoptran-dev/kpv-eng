@@ -177,7 +177,7 @@ export function LiturgyBlockView({
 
     const vietnameseContent =
       viLoading && !viText ? (
-        <div className="space-y-1.5 pt-1" aria-label="Loading Vietnamese translation">
+        <div className="space-y-1.5 py-0.5" aria-label="Loading Vietnamese translation">
           <div className="h-3.5 w-11/12 rounded shimmer-bar" />
           <div className="h-3.5 w-3/4 rounded shimmer-bar" />
         </div>
@@ -190,24 +190,31 @@ export function LiturgyBlockView({
         <div>
           {labelEl}
           <div
-            className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pt-1 pb-2 border-b"
-            style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 60%, transparent)' }}
+            className="grid grid-cols-2 gap-3 pt-1 pb-3 border-b"
+            style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 55%, transparent)' }}
           >
-            <div>{englishContent}</div>
-            <div>{vietnameseContent}</div>
+            <div className="min-w-0 bilingual-col-en">{englishContent}</div>
+            <div
+              className="min-w-0 pl-2.5 border-l bilingual-col-vi"
+              style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 70%, transparent)' }}
+            >
+              {vietnameseContent}
+            </div>
           </div>
         </div>
       );
     }
 
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {labelEl}
         {englishContent}
         {vietnameseContent && (
           <div
-            className="pt-1 pb-2 border-b"
-            style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 55%, transparent)' }}
+            className="pl-3 py-0.5 border-l-2"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--reader-rubric) 32%, transparent)',
+            }}
           >
             {vietnameseContent}
           </div>
@@ -218,7 +225,7 @@ export function LiturgyBlockView({
 
   // Pure EN mode
   return (
-    <div className={isPoetic ? 'space-y-0.5' : ''}>
+    <div>
       {labelEl}
       <div className={enBaseClass}>
         <TappableText

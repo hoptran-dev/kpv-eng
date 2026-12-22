@@ -150,10 +150,10 @@ export function MassView({
       )}
 
       {massData && (
-        <article className="space-y-7 pb-6">
+        <article className="space-y-10 pb-8">
           {massData.sections.map((section) => (
-            <section key={section.id} className="space-y-3">
-              <div className="pb-1 border-b" style={{ borderColor: 'var(--reader-border)' }}>
+            <section key={section.id} className="space-y-4">
+              <div className="pb-1.5 border-b" style={{ borderColor: 'var(--reader-border)' }}>
                 <h2
                   className="text-[19px] font-semibold tracking-tight"
                   style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-rubric)' }}
@@ -167,7 +167,7 @@ export function MassView({
                 )}
               </div>
 
-              <div className="space-y-3.5">
+              <div className={displayMode === 'en-vi' ? 'space-y-7' : 'space-y-6'}>
                 {section.blocks.map((block) => (
                   <LiturgyBlockView
                     key={block.id}

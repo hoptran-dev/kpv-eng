@@ -22,9 +22,21 @@ export function TappableText({
   return (
     <span className={className}>
       {lines.map((line, lineIdx) => {
-        const tokens = tokenizeText(line);
+        if (preserveNewlines && line.trim() === '') {
+          return <span key={lineIdx} className="block h-3" aria-hidden="true" />;
+        }
+        const isIndented = preserveNewlines && /^ {2,}/.test(line);
+        const displayLine = isIndented ? line.replace(/^ +/, '') : line;
+        const tokens = tokenizeText(displayLine);
         return (
-          <span key={lineIdx} className={preserveNewlines ? 'block min-h-[0.5rem]' : undefined}>
+          <span
+            key={lineIdx}
+            className={
+              preserveNewlines
+                ? `block${isIndented ? ' pl-5' : ''}`
+                : undefined
+            }
+          >
             {tokens.map((tok, tokIdx) => {
               if (tok.type === 'symbol') {
                 return (
