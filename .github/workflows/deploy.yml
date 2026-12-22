@@ -35,7 +35,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: npx tsx --test src/utils/liturgy.test.ts src/utils/tokenizer.test.ts
+        run: npx tsx --test src/utils/liturgy.test.ts src/utils/tokenizer.test.ts src/utils/romanCalendar.test.ts
 
       - name: Type-check
         run: npm run lint
@@ -49,6 +49,7 @@ jobs:
       - name: Build frontend
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: npm run build
 
       - name: Upload Pages artifact

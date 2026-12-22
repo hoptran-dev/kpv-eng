@@ -9,14 +9,48 @@ import type {
   WordLookupResult,
 } from '../types/liturgy';
 import { normalizeVestmentColor } from './liturgy';
+import {
+  fetchStaticIpaTranscriptions,
+  fetchStaticLiturgicalDay,
+  fetchStaticLiturgicalHour,
+  fetchStaticMassReadings,
+  fetchStaticVietnameseTranslations,
+  fetchStaticWordLookup,
+} from './staticClient';
 
-async function postJson<T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, {
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(
+  /\/+$/,
+  ''
+);
+
+// Tracks whether the current host is a static file server (e.g. GitHub Pages returning 405/404 HTML for /api/*)
+let staticHostDetected = false;
+
+class StaticHostUnavailableError extends Error {
+  constructor() {
+    super('STATIC_HOST_NO_BACKEND');
+  }
+}
+
+async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  if (staticHostDetected) {
+    throw new StaticHostUnavailableError();
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal,
   });
+
+  const contentType = res.headers.get('content-type') || '';
+
+  // Static hosts like GitHub Pages reject POST /api/* with 405 Method Not Allowed or serve HTML 404
+  if (res.status === 405 || (res.status === 404 && !contentType.includes('application/json'))) {
+    staticHostDetected = true;
+    throw new StaticHostUnavailableError();
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -33,15 +67,22 @@ export async function fetchLiturgicalDay(
   date: string,
   signal?: AbortSignal
 ): Promise<LiturgicalDay> {
-  const raw = await postJson<Omit<LiturgicalDay, 'vestmentColor'> & { vestmentColor: string }>(
-    '/api/liturgy/day',
-    { date },
-    signal
-  );
-  return {
-    ...raw,
-    vestmentColor: normalizeVestmentColor(raw.vestmentColor),
-  };
+  try {
+    const raw = await postJson<Omit<LiturgicalDay, 'vestmentColor'> & { vestmentColor: string }>(
+      '/api/liturgy/day',
+      { date },
+      signal
+    );
+    return {
+      ...raw,
+      vestmentColor: normalizeVestmentColor(raw.vestmentColor),
+    };
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticLiturgicalDay(date);
+    }
+    throw err;
+  }
 }
 
 export async function fetchLiturgicalHour(
@@ -50,11 +91,18 @@ export async function fetchLiturgicalHour(
   liturgicalDayTitle?: string,
   signal?: AbortSignal
 ): Promise<LiturgicalHourData> {
-  return postJson<LiturgicalHourData>(
-    '/api/liturgy/hour',
-    { date, hour, liturgicalDayTitle },
-    signal
-  );
+  try {
+    return await postJson<LiturgicalHourData>(
+      '/api/liturgy/hour',
+      { date, hour, liturgicalDayTitle },
+      signal
+    );
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticLiturgicalHour(date, hour, liturgicalDayTitle);
+    }
+    throw err;
+  }
 }
 
 export async function fetchMassReadings(
@@ -62,19 +110,33 @@ export async function fetchMassReadings(
   liturgicalDayTitle?: string,
   signal?: AbortSignal
 ): Promise<MassData> {
-  return postJson<MassData>('/api/liturgy/mass', { date, liturgicalDayTitle }, signal);
+  try {
+    return await postJson<MassData>('/api/liturgy/mass', { date, liturgicalDayTitle }, signal);
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticMassReadings(date, liturgicalDayTitle);
+    }
+    throw err;
+  }
 }
 
 export async function fetchVietnameseTranslations(
   blocks: Array<{ id: string; text: string }>,
   signal?: AbortSignal
 ): Promise<TranslationMap> {
-  const res = await postJson<{ translations: TranslationMap }>(
-    '/api/translate',
-    { blocks },
-    signal
-  );
-  return res.translations ?? {};
+  try {
+    const res = await postJson<{ translations: TranslationMap }>(
+      '/api/translate',
+      { blocks },
+      signal
+    );
+    return res.translations ?? {};
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticVietnameseTranslations(blocks);
+    }
+    throw err;
+  }
 }
 
 export async function fetchIpaTranscriptions(
@@ -82,8 +144,15 @@ export async function fetchIpaTranscriptions(
   dialect: IpaDialect,
   signal?: AbortSignal
 ): Promise<IpaBlockMap> {
-  const res = await postJson<{ ipa: IpaBlockMap }>('/api/ipa', { blocks, dialect }, signal);
-  return res.ipa ?? {};
+  try {
+    const res = await postJson<{ ipa: IpaBlockMap }>('/api/ipa', { blocks, dialect }, signal);
+    return res.ipa ?? {};
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticIpaTranscriptions(blocks, dialect);
+    }
+    throw err;
+  }
 }
 
 export async function fetchWordLookup(
@@ -91,5 +160,12 @@ export async function fetchWordLookup(
   context: string,
   signal?: AbortSignal
 ): Promise<WordLookupResult> {
-  return postJson<WordLookupResult>('/api/lookup', { word, context }, signal);
+  try {
+    return await postJson<WordLookupResult>('/api/lookup', { word, context }, signal);
+  } catch (err) {
+    if (err instanceof StaticHostUnavailableError) {
+      return fetchStaticWordLookup(word, context);
+    }
+    throw err;
+  }
 }

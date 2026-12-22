@@ -375,9 +375,9 @@ export default function App() {
     setTranslationLoadingIds((prev) => new Set([...prev, ...missingIds]));
 
     try {
-      // Chunk to keep responses fast and accurate
-      for (let i = 0; i < missing.length; i += 14) {
-        const chunk = missing.slice(i, i + 14);
+      // Chunk to keep first-paint translations fast and responsive
+      for (let i = 0; i < missing.length; i += 5) {
+        const chunk = missing.slice(i, i + 5);
         const result = await fetchVietnameseTranslations(chunk);
         const merged = mergeCachedTranslations(activeScopeKey, result);
         setTranslations({ ...merged });
