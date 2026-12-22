@@ -1,0 +1,6 @@
+{
+  "name": "Horae & Verbum",
+  "description": "A serene, mobile-first Catholic liturgical reader and English-learning companion for the Liturgy of the Hours and Daily Mass Readings, with parallel Vietnamese translations, interlinear IPA transcription, and instant tap-to-lookup vocabulary.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
