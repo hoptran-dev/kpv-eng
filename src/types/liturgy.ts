@@ -64,6 +64,8 @@ export interface LiturgicalHourData {
   hourTitle: string;
   latinTitle: string;
   liturgicalDayTitle: string;
+  liturgicalHeading?: string;
+  ribbonPlacement?: string[];
   copyrightNote: string;
   sections: LiturgicalSection[];
   sources: SourceCitation[];

@@ -13,17 +13,18 @@ import type {
 } from '../types/liturgy';
 import { hashShort } from './tokenizer';
 
-const PREFIX = 'horae_v1:';
+const SETTINGS_PREFIX = 'horae_v1:';
+const CACHE_PREFIX = 'horae_v2:';
 const KEYS = {
-  settings: `${PREFIX}settings`,
-  vocab: `${PREFIX}vocab`,
-  day: (date: string) => `${PREFIX}day:${date}`,
-  hour: (date: string, hour: HourId) => `${PREFIX}hour:${date}:${hour}`,
-  mass: (date: string) => `${PREFIX}mass:${date}`,
-  vi: (scopeKey: string) => `${PREFIX}vi:${scopeKey}`,
-  ipa: (scopeKey: string, dialect: IpaDialect) => `${PREFIX}ipa:${dialect}:${scopeKey}`,
+  settings: `${SETTINGS_PREFIX}settings`,
+  vocab: `${SETTINGS_PREFIX}vocab`,
+  day: (date: string) => `${CACHE_PREFIX}day:${date}`,
+  hour: (date: string, hour: HourId) => `${CACHE_PREFIX}hour:${date}:${hour}`,
+  mass: (date: string) => `${CACHE_PREFIX}mass:${date}`,
+  vi: (scopeKey: string) => `${CACHE_PREFIX}vi:${scopeKey}`,
+  ipa: (scopeKey: string, dialect: IpaDialect) => `${CACHE_PREFIX}ipa:${dialect}:${scopeKey}`,
   lookup: (word: string, context: string) =>
-    `${PREFIX}lookup:${word.toLowerCase()}:${hashShort(context.toLowerCase().slice(0, 120))}`,
+    `${CACHE_PREFIX}lookup:${word.toLowerCase()}:${hashShort(context.toLowerCase().slice(0, 120))}`,
 };
 
 function readJson<T>(key: string): T | null {
@@ -140,7 +141,14 @@ export function getCacheStats(): CacheStats {
   try {
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
-      if (!k || !k.startsWith(PREFIX) || k === KEYS.settings || k === KEYS.vocab) continue;
+      if (
+        !k ||
+        (!k.startsWith(CACHE_PREFIX) && !k.startsWith(SETTINGS_PREFIX)) ||
+        k === KEYS.settings ||
+        k === KEYS.vocab
+      ) {
+        continue;
+      }
       const val = window.localStorage.getItem(k) || '';
       entryCount += 1;
       bytes += k.length + val.length;
@@ -168,7 +176,12 @@ export function clearLiturgyCache(): void {
     const keysToRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
-      if (k && k.startsWith(PREFIX) && k !== KEYS.settings && k !== KEYS.vocab) {
+      if (
+        k &&
+        (k.startsWith(CACHE_PREFIX) || k.startsWith(SETTINGS_PREFIX)) &&
+        k !== KEYS.settings &&
+        k !== KEYS.vocab
+      ) {
         keysToRemove.push(k);
       }
     }

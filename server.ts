@@ -202,38 +202,44 @@ CRITICAL COPYRIGHT RULE: Do NOT fabricate scripture verses or reproduce large co
 - You MAY include traditional public-domain prayers (Lord's Prayer, Glory Be, Hail Mary, ancient Latin/English versicles ℣./℟., concise traditional antiphons).
 - For copyrighted Scripture readings, modern psalmody, or hymns, provide exact scriptural citations (book, chapter, verses), accurate poetic/psalmic structure or faithful concise summaries/paraphrases (marked clearly as a summary/reference when paraphrased), and note that the complete official English liturgical text is linked at divineoffice.org and ibreviary.com.
 Output strictly a single valid JSON object with no surrounding text.`,
-      input: `Search and verify the exact Liturgy of the Hours (${meta.title}) references, psalms, antiphons, readings, canticle, and prayers for ${date}${liturgicalDayTitle ? ` (${liturgicalDayTitle})` : ''}.
+      input: `Search and verify the exact Roman Catholic Liturgy of the Hours (${meta.title}) 4-Week Psalter psalms, antiphons, hymn, reading, responsory, canticle, and prayers for ${date}${liturgicalDayTitle ? ` (${liturgicalDayTitle})` : ''}.
 Return ONLY valid JSON matching this shape:
 {
-  "copyrightNote": "1 concise sentence explaining that exact citations, public-domain prayers, and reverent summaries are shown here, with links below for full official copyrighted translations.",
+  "liturgicalHeading": "e.g., Evening Prayer for December 22, Tuesday of the Fourth Week of Advent",
+  "ribbonPlacement": [
+    "Liturgy of the Hours · Ordinary & Proper of Seasons",
+    "Proper of Seasons: ...",
+    "Psalter: e.g., Tuesday, Week IV"
+  ],
+  "copyrightNote": "1 concise sentence noting citations, public-domain prayers, and official DivineOffice.org link.",
   "sections": [
     {
       "id": "unique-kebab-id",
-      "title": "Section title (e.g., Introduction, Hymn, Psalmody, Scripture Reading, Responsory, Gospel Canticle, Intercessions, The Lord's Prayer, Concluding Prayer, Dismissal)",
+      "title": "Empty string for the opening dialogue, then uppercase section titles: HYMN, PSALMODY, READING, RESPONSORY, CANTICLE OF MARY / ZECHARIAH / SIMEON, INTERCESSIONS, OUR FATHER, CONCLUDING PRAYER, DISMISSAL",
       "subtitle": "Optional subtitle or biblical citation",
       "blocks": [
         {
           "id": "unique-block-id",
           "kind": "rubric | versicle | antiphon | hymn | psalm | reading | responsory | canticle | intercession | prayer | note",
-          "label": "Optional short label like ℣., ℟., Ant. 1, Psalm 63",
-          "reference": "Optional citation like Eph 4:26-27",
-          "text": "Clean English text using real line breaks (\\n) for poetic psalm/hymn lines. Keep paragraphs concise and readable for prayer and English learning."
+          "label": "Optional short label like Ant. 1, Psalm 137:1-6",
+          "reference": "Optional citation like 1 Thess 5:23-24",
+          "text": "Clean English text using real line breaks (\\n) and em-dash (— ) for responses, matching DivineOffice.org style."
         }
       ]
     }
   ]
 }
-Include authentic Catholic structure for ${meta.title}:
-- Introduction (℣. God, come to my assistance. / ℟. Lord, make haste to help me. + Glory to the Father...)
-- Hymn (theme + public-domain classic stanza or brief hymn meditation)
-- Psalmody (with Ant. 1, 2, 3 and actual psalm numbers/citations + faithful concise poetic verses or thematic stanzas)
-- Short Reading (exact citation + brief faithful summary or short public-domain phrase)
-- Responsory (℣./℟. format)
-- Canticle (${hour === 'lauds' ? 'Canticle of Zechariah (Benedictus)' : hour === 'vespers' ? 'Canticle of Mary (Magnificat)' : hour === 'compline' ? 'Canticle of Simeon (Nunc Dimittis)' : 'Second Reading / Patristic summary or prayer verse'})
-- Intercessions
-- The Lord's Prayer (full traditional text)
-- Concluding Prayer
-- Dismissal`,
+Include authentic Divine Office structure for ${meta.title}:
+- Opening section (title: ""): God, come to my assistance. / — Lord, make haste to help me. + Glory to the Father, and to the Son, and to the Holy Spirit: / — as it was in the beginning, is now, and will be for ever. Amen. Alleluia. (omit Alleluia during Lent)
+- HYMN
+- PSALMODY (exact 4-Week Roman Psalter psalms and canticle for this weekday and Psalter Week, with Ant. 1, 2, 3 and Glory to the Father... after each)
+- READING
+- RESPONSORY (with — response lines)
+- ${hour === 'lauds' ? 'CANTICLE OF ZECHARIAH' : hour === 'vespers' ? 'CANTICLE OF MARY' : hour === 'compline' ? 'CANTICLE OF SIMEON' : 'SECOND READING / MEDITATION'}
+- INTERCESSIONS
+- OUR FATHER
+- CONCLUDING PRAYER
+- DISMISSAL`,
     });
 
     const parsed = parseJsonPayload<Record<string, unknown>>(interaction.output_text || '');
@@ -245,6 +251,11 @@ Include authentic Catholic structure for ${meta.title}:
       hourTitle: meta.title,
       latinTitle: meta.latin,
       liturgicalDayTitle: String(liturgicalDayTitle || `Liturgical Day · ${date}`),
+      liturgicalHeading:
+        typeof parsed.liturgicalHeading === 'string' ? parsed.liturgicalHeading : undefined,
+      ribbonPlacement: Array.isArray(parsed.ribbonPlacement)
+        ? parsed.ribbonPlacement.map((line) => String(line))
+        : undefined,
       copyrightNote: String(
         parsed.copyrightNote ||
           'Includes exact liturgical citations, public-domain prayers, and reverent summaries. Use the official source links below for full licensed translations and audio.'

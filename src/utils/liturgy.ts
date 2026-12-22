@@ -138,7 +138,7 @@ export function flattenSectionsForSpeech(sections: LiturgicalSection[]): string 
     for (const block of section.blocks) {
       if (block.kind === 'rubric' || block.kind === 'note') continue;
       const cleaned = block.text
-        .replace(/[℣℟✠†*]/g, ' ')
+        .replace(/[℣℟✠†*—]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
       if (cleaned) parts.push(cleaned);

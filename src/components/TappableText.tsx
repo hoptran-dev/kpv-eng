@@ -41,14 +41,22 @@ export function TappableText({
                 const isSelected =
                   selectedWord != null && selectedWord.toLowerCase() === tok.cleanWord;
                 return (
-                  <button
+                  <span
                     key={tokIdx}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={(e) => {
                       e.stopPropagation();
                       onWordClick(tok.value, text);
                     }}
-                    className="inline p-0 m-0 border-0 bg-transparent font-inherit text-inherit text-left cursor-pointer rounded-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--reader-rubric)] hover:bg-[var(--reader-rubric)]/10"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onWordClick(tok.value, text);
+                      }
+                    }}
+                    className="inline cursor-pointer rounded-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--reader-rubric)] hover:bg-[var(--reader-rubric)]/10"
                     style={
                       isSelected
                         ? {
@@ -61,7 +69,7 @@ export function TappableText({
                     }
                   >
                     {tok.value}
-                  </button>
+                  </span>
                 );
               }
               return <span key={tokIdx}>{tok.value}</span>;

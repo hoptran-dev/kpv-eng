@@ -1,10 +1,10 @@
 import type { TextToken } from '../types/liturgy';
 
-const LITURGICAL_SYMBOL_REGEX = /^([℣℟✠†*]+)\.?$/;
+const LITURGICAL_SYMBOL_REGEX = /^([℣℟✠†*—]+)\.?$/;
 
-// Matches liturgical symbols (with optional trailing dot), English words with internal apostrophes/hyphens, or separators
+// Matches liturgical symbols (with optional trailing dot or em-dash response marker), English words with internal apostrophes/hyphens, or separators
 const TOKEN_PATTERN =
-  /([℣℟✠†*]\.?|[A-Za-z]+(?:['’\-][A-Za-z]+)*|[^A-Za-z℣℟✠†*]+)/g;
+  /([℣℟✠†*]\.?|—|[A-Za-z]+(?:['’\-][A-Za-z]+)*|[^A-Za-z℣℟✠†*—]+)/g;
 
 export function tokenizeText(input: string): TextToken[] {
   if (!input) return [];

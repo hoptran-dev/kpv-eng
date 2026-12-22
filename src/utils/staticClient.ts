@@ -1,4 +1,5 @@
 import { HOUR_OPTIONS, OFFICIAL_LINKS } from '../data/defaults';
+import { getHourPsalterSelection } from '../data/psalter';
 import type {
   HourId,
   IpaBlockMap,
@@ -18,24 +19,48 @@ import { tokenizeText } from './tokenizer';
 // Curated reverent Catholic Vietnamese translations for core traditional prayers
 const TRADITIONAL_VI: Array<[string, string]> = [
   [
+    'God, come to my assistance.\n— Lord, make haste to help me.',
+    'Lạy Chúa Trời, xin tới giúp con.\n— Muôn lạy Chúa, xin mau phù trợ.',
+  ],
+  [
     '℣. God, come to my assistance.\n℟. Lord, make haste to help me.',
     '℣. Lạy Chúa Trời, xin tới giúp con.\n℟. Muôn lạy Chúa, xin mau phù trợ.',
+  ],
+  [
+    'Lord, open my lips.\n— And my mouth will proclaim your praise.',
+    'Lạy Chúa, xin mở miệng con.\n— Cho con cất tiếng ngợi khen Ngài.',
   ],
   [
     '℣. Lord, open my lips.\n℟. And my mouth will proclaim your praise.',
     '℣. Lạy Chúa, xin mở miệng con.\n℟. Cho con cất tiếng ngợi khen Ngài.',
   ],
   [
+    'Glory to the Father, and to the Son, and to the Holy Spirit:\n— as it was in the beginning, is now, and will be for ever. Amen. Alleluia.',
+    'Sáng danh Đức Chúa Cha, và Đức Chúa Con, và Đức Chúa Thánh Thần:\n— như đã có trước vô cùng, và bây giờ, và hằng có, và đời đời chẳng cùng. Amen. Halêluia.',
+  ],
+  [
+    'Glory to the Father, and to the Son, and to the Holy Spirit:\n— as it was in the beginning, is now, and will be for ever. Amen.',
+    'Sáng danh Đức Chúa Cha, và Đức Chúa Con, và Đức Chúa Thánh Thần:\n— như đã có trước vô cùng, và bây giờ, và hằng có, và đời đời chẳng cùng. Amen.',
+  ],
+  [
     'Glory to the Father, and to the Son, and to the Holy Spirit:\nas it was in the beginning, is now, and will be for ever. Amen.',
-    'Sáng danh Đức Chúa Cha, và Đức Chúa Con, và Đức Chúa Thánh Thần.\nNhư đã có trước vô cùng, và bây giờ, và hằng có, và đời đời chẳng cùng. Amen.',
+    'Sáng danh Đức Chúa Cha, và Đức Chúa Con, và Đức Chúa Thần.\nNhư đã có trước vô cùng, và bây giờ, và hằng có, và đời đời chẳng cùng. Amen.',
   ],
   [
     'Our Father, who art in heaven,\nhallowed be thy name;\nthy kingdom come,\nthy will be done\non earth as it is in heaven.\nGive us this day our daily bread,\nand forgive us our trespasses,\nas we forgive those who trespass against us;\nand lead us not into temptation,\nbut deliver us from evil. Amen.',
     'Lạy Cha chúng con ở trên trời,\nchúng con nguyện danh Cha cả sáng,\nnước Cha trị đến,\ný Cha thể hiện dưới đất cũng như trên trời.\nXin Cha cho chúng con hôm nay lương thực hằng ngày,\nvà tha nợ chúng con\nnhư chúng con cũng tha kẻ có nợ chúng con.\nXin chớ để chúng con sa chước cám dỗ,\nnhưng cứu chúng con cho khỏi sự dữ. Amen.',
   ],
   [
+    'May the Lord bless us, protect us from all evil, and bring us to everlasting life.\n— Amen.',
+    'Xin Chúa chúc lành cho chúng ta, gìn giữ chúng ta khỏi mọi sự dữ, và dẫn đưa chúng ta đến sự sống muôn đời.\n— Amen.',
+  ],
+  [
     'May the Lord bless us, protect us from all evil, and bring us to everlasting life.\n℟. Amen.',
     'Xin Chúa chúc lành cho chúng ta, gìn giữ chúng ta khỏi mọi sự dữ, và dẫn đưa chúng ta đến sự sống muôn đời.\n℟. Amen.',
+  ],
+  [
+    'May the all-powerful Lord grant us a restful night and a peaceful death.\n— Amen.',
+    'Xin Chúa toàn năng ban cho chúng ta một đêm bình an và một giờ lâm chung hạnh phúc.\n— Amen.',
   ],
   [
     'May the all-powerful Lord grant us a restful night and a peaceful death.\n℟. Amen.',
@@ -424,6 +449,7 @@ const COMMON_IPA: Record<string, [string, string]> = {
 };
 
 async function fetchPublicDomainBibleText(reference: string): Promise<string | null> {
+  if (reference.includes(';')) return null;
   try {
     const encoded = encodeURIComponent(reference);
     const controller = new AbortController();
@@ -452,121 +478,8 @@ export async function fetchStaticLiturgicalDay(date: string): Promise<Liturgical
   return computeLiturgicalDay(date);
 }
 
-const WEEKDAY_PSALMS: Record<
-  HourId,
-  Array<{ ref: string; antiphon: string; fallback: string }>
-> = {
-  readings: [
-    {
-      ref: 'Psalm 95:1-7',
-      antiphon: 'Come, let us worship the Lord, our Maker and our Shepherd.',
-      fallback:
-        'Come, let us sing to the Lord.\nLet us shout aloud to the rock of our salvation.\nLet us come before his presence with thanksgiving.\nLet us extol him with songs!',
-    },
-    {
-      ref: 'Psalm 19:1-7',
-      antiphon: 'The heavens declare the glory of God, and the firmament proclaims his handiwork.',
-      fallback:
-        'The heavens declare the glory of God.\nThe expanse shows his handiwork.\nDay after day they pour out speech,\nand night after night they display knowledge.',
-    },
-  ],
-  lauds: [
-    {
-      ref: 'Psalm 63:1-5',
-      antiphon: 'O God, you are my God; for you I long at the break of dawn.',
-      fallback:
-        'God, you are my God.\nI will earnestly seek you.\nMy soul thirsts for you.\nMy flesh longs for you, in a dry and weary land, where there is no water.',
-    },
-    {
-      ref: 'Psalm 100:1-5',
-      antiphon: 'Serve the Lord with gladness; come into his presence with singing.',
-      fallback:
-        'Shout for joy to the Lord, all you lands!\nServe the Lord with gladness.\nCome before his presence with singing.\nFor the Lord is good. His loving kindness endures forever.',
-    },
-    {
-      ref: 'Psalm 148:1-5',
-      antiphon: 'Praise the Lord from the heavens; praise him in the heights.',
-      fallback:
-        'Praise the Lord from the heavens!\nPraise him in the heights!\nPraise him, all his angels!\nPraise him, sun and moon! Praise him, all you shining stars!',
-    },
-  ],
-  daytime: [
-    {
-      ref: 'Psalm 119:105-110',
-      antiphon: 'Your word is a lamp to my feet and a light for my path.',
-      fallback:
-        'Your word is a lamp to my feet,\nand a light for my path.\nI have sworn, and have confirmed it,\nthat I will obey your righteous ordinances.',
-    },
-    {
-      ref: 'Psalm 121:1-5',
-      antiphon: 'My help comes from the Lord, who made heaven and earth.',
-      fallback:
-        'I will lift up my eyes to the hills.\nWhere does my help come from?\nMy help comes from the Lord,\nwho made heaven and earth.',
-    },
-  ],
-  vespers: [
-    {
-      ref: 'Psalm 141:1-4',
-      antiphon: 'Let my prayer rise before you like incense, O Lord.',
-      fallback:
-        'Lord, I have called on you. Come to me quickly!\nListen to my voice, when I call to you.\nLet my prayer be set before you like incense;\nthe lifting up of my hands like the evening sacrifice.',
-    },
-    {
-      ref: 'Psalm 113:1-6',
-      antiphon: 'From the rising of the sun to its setting, praised be the name of the Lord.',
-      fallback:
-        'Praise, you servants of the Lord,\npraise the Lord’s name.\nBlessed be the Lord’s name,\nfrom this time forward and forever more.',
-    },
-    {
-      ref: 'Psalm 23:1-4',
-      antiphon: 'The Lord is my shepherd; he guides me along right paths.',
-      fallback:
-        'The Lord is my shepherd:\nI shall lack nothing.\nHe makes me lie down in green pastures.\nHe leads me beside still waters. He restores my soul.',
-    },
-  ],
-  compline: [
-    {
-      ref: 'Psalm 4:1-8',
-      antiphon: 'In peace I will lie down and sleep, for you alone, Lord, keep me safe.',
-      fallback:
-        'Answer me when I call, God of my righteousness.\nHave mercy on me, and hear my prayer.\nIn peace I will both lay myself down and sleep,\nfor you, Lord alone, make me live in safety.',
-    },
-    {
-      ref: 'Psalm 91:1-4',
-      antiphon: 'Protect us, Lord, as we stay awake; watch over us as we sleep.',
-      fallback:
-        'He who dwells in the secret place of the Most High\nwill rest in the shadow of the Almighty.\nHe will cover you with his feathers.\nUnder his wings you will take refuge.',
-    },
-  ],
-};
-
-const HOUR_SHORT_READINGS: Record<HourId, { ref: string; fallback: string }> = {
-  readings: {
-    ref: 'Isaiah 40:28-31',
-    fallback:
-      'Those who wait for the Lord will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint.',
-  },
-  lauds: {
-    ref: 'Romans 13:11-12',
-    fallback:
-      'Now is the hour for you to awaken out of sleep, for salvation is nearer to us now than when we first believed. The night is far gone, and the day is near. Let us put on the armor of light.',
-  },
-  daytime: {
-    ref: 'Philippians 4:6-7',
-    fallback:
-      'In nothing be anxious, but in everything, by prayer and petition with thanksgiving, let your requests be made known to God. And the peace of God will guard your hearts and your thoughts in Christ Jesus.',
-  },
-  vespers: {
-    ref: '1 Thessalonians 5:23-24',
-    fallback:
-      'May the God of peace himself sanctify you completely. May your whole spirit, soul, and body be preserved blameless at the coming of our Lord Jesus Christ. He who calls you is faithful.',
-  },
-  compline: {
-    ref: '1 Peter 5:8-9',
-    fallback:
-      'Be sober and self-controlled. Be watchful. Resist the adversary steadfast in your faith, knowing that the same sufferings are experienced by your brothers throughout the world.',
-  },
-};
+const GLORY_BE_RESPONSE =
+  'Glory to the Father, and to the Son, and to the Holy Spirit:\n— as it was in the beginning, is now, and will be for ever. Amen.';
 
 export async function fetchStaticLiturgicalHour(
   date: string,
@@ -577,213 +490,257 @@ export async function fetchStaticLiturgicalHour(
   const parsedDate = parseIsoDate(date);
   const month = parsedDate.getMonth() + 1;
   const dayNum = parsedDate.getDate();
+  const monthDayLabel = parsedDate.toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+  });
   const meta = HOUR_OPTIONS.find((h) => h.id === hour) ?? HOUR_OPTIONS[1];
+  const isLent = day.season === 'Lent';
 
-  const psalmConfigs = WEEKDAY_PSALMS[hour];
-  const readingConfig = HOUR_SHORT_READINGS[hour];
+  const selection = getHourPsalterSelection({
+    hour,
+    psalterWeekLabel: day.psalterWeek,
+    dayOfWeek: parsedDate.getDay(),
+    season: day.season,
+    month,
+    dayOfMonth: dayNum,
+  });
 
   // Fetch public domain World English Bible passages in parallel
   const [psalmTexts, readingText] = await Promise.all([
-    Promise.all(psalmConfigs.map((p) => fetchPublicDomainBibleText(p.ref))),
-    fetchPublicDomainBibleText(readingConfig.ref),
+    Promise.all(selection.psalms.map((p) => fetchPublicDomainBibleText(p.ref))),
+    fetchPublicDomainBibleText(selection.readingRef),
   ]);
+
+  const effectiveTitle = liturgicalDayTitle || day.title;
+  const hourHeadingName =
+    selection.isEveningPrayerI && hour === 'vespers' ? 'Evening Prayer I' : meta.title;
+  const liturgicalHeading = `${hourHeadingName} for ${monthDayLabel}, ${effectiveTitle}`;
+
+  const ribbonPlacement: string[] = [
+    'Liturgy of the Hours · Ordinary & Proper of Seasons',
+    `Proper of Seasons: ${day.weekLabel || day.season}`,
+    `Psalter: ${selection.psalterDayLabel}`,
+  ];
 
   const sections: LiturgicalSection[] = [];
 
-  // 1. Introduction
+  // 1. Opening Dialogue (no redundant header, matching Divine Office breviary layout)
   sections.push({
-    id: 'intro',
-    title: 'Introduction',
+    id: 'opening',
+    title: '',
     blocks: [
-      {
-        id: 'intro-rubric',
-        kind: 'rubric',
-        text: 'Make the Sign of the Cross while beginning the Hour.',
-      },
       {
         id: 'intro-versicle',
         kind: 'versicle',
         text:
-          hour === 'lauds' || hour === 'readings'
-            ? '℣. Lord, open my lips.\n℟. And my mouth will proclaim your praise.'
-            : '℣. God, come to my assistance.\n℟. Lord, make haste to help me.',
+          hour === 'readings'
+            ? 'Lord, open my lips.\n— And my mouth will proclaim your praise.'
+            : 'God, come to my assistance.\n— Lord, make haste to help me.',
       },
       {
         id: 'intro-glory',
         kind: 'prayer',
-        text: 'Glory to the Father, and to the Son, and to the Holy Spirit:\nas it was in the beginning, is now, and will be for ever. Amen.',
+        text: `${GLORY_BE_RESPONSE}${isLent ? '' : ' Alleluia.'}`,
       },
     ],
   });
 
-  // 2. Hymn
-  const hymnByHour: Record<HourId, string> = {
-    readings:
-      'O loving Creator of night and of dawn,\nWatch over your servants who gather to pray;\nEnlighten our minds with the truth of your Word,\nAnd guide every footstep throughout the new day.',
-    lauds:
-      'Now that the daylight fills the sky,\nWe lift our hearts to God on high,\nThat he, in all we do or say,\nWould keep us free from harm today.',
-    daytime:
-      'O God of truth, O Lord of might,\nWho orders time and change aright,\nAnd sends the early morning ray,\nAnd lights the glow of perfect day.',
-    vespers:
-      'O Radiant Light, O Sun divine\nOf God the Father’s deathless face,\nO Image of the light sublime\nThat fills the heavenly dwelling place.',
-    compline:
-      'Before the ending of the day,\nCreator of the world, we pray\nThat with thy wonted favor, thou\nWouldst be our guard and keeper now.',
-  };
+  // 2. HYMN
   sections.push({
     id: 'hymn',
-    title: 'Hymn',
+    title: 'HYMN',
     blocks: [
       {
         id: 'hymn-1',
         kind: 'hymn',
-        text: hymnByHour[hour],
+        text: selection.hymn,
       },
     ],
   });
 
-  // 3. Psalmody
+  // 3. PSALMODY (Authentic 4-Week Roman Psalter / 7-day Compline)
   const psalmBlocks: LiturgicalSection['blocks'] = [];
-  psalmConfigs.forEach((cfg, idx) => {
+  selection.psalms.forEach((cfg, idx) => {
+    const antLabel = selection.psalms.length > 1 ? `Ant. ${idx + 1}` : 'Ant.';
     psalmBlocks.push({
       id: `ant-${idx + 1}`,
       kind: 'antiphon',
-      label: `Ant. ${idx + 1}`,
+      label: antLabel,
       text: cfg.antiphon,
     });
     psalmBlocks.push({
       id: `psalm-${idx + 1}`,
       kind: 'psalm',
-      label: cfg.ref,
-      reference: 'World English Bible (Public Domain)',
+      label: cfg.label,
+      reference: 'World English Bible',
       text: psalmTexts[idx] || cfg.fallback,
+    });
+    psalmBlocks.push({
+      id: `psalm-glory-${idx + 1}`,
+      kind: 'prayer',
+      text: GLORY_BE_RESPONSE,
     });
   });
   sections.push({
     id: 'psalmody',
-    title: 'Psalmody',
-    subtitle: day.psalterWeek,
+    title: 'PSALMODY',
+    subtitle: selection.psalterDayLabel,
     blocks: psalmBlocks,
   });
 
-  // 4. Scripture Reading
+  // 4. READING
   sections.push({
     id: 'reading',
-    title: 'Scripture Reading',
-    subtitle: readingConfig.ref,
+    title: 'READING',
+    subtitle: selection.readingRef,
     blocks: [
       {
         id: 'reading-1',
         kind: 'reading',
-        reference: readingConfig.ref,
-        text: readingText || readingConfig.fallback,
+        reference: selection.readingRef,
+        text: readingText || selection.readingFallback,
       },
     ],
   });
 
-  // 5. Responsory
-  const responsoryByHour: Record<HourId, string> = {
-    readings:
-      '℣. Your word is a lamp to my feet.\n℟. And a light upon my path.',
-    lauds:
-      '℣. Christ, Son of the living God, have mercy on us.\n℟. You are seated at the right hand of the Father: have mercy on us.',
-    daytime:
-      '℣. I will bless the Lord at all times.\n℟. His praise shall always be on my lips.',
-    vespers:
-      '℣. Keep us, Lord, as the apple of your eye.\n℟. Hide us in the shadow of your wings.',
-    compline:
-      '℣. Into your hands, Lord, I commend my spirit.\n℟. You have redeemed us, Lord God of truth.',
-  };
+  // 5. RESPONSORY
   sections.push({
     id: 'responsory',
-    title: 'Responsory',
+    title: 'RESPONSORY',
     blocks: [
       {
         id: 'resp-1',
         kind: 'responsory',
-        text: responsoryByHour[hour],
+        text: selection.responsory,
       },
     ],
   });
 
-  // 6. Gospel Canticle (for Lauds, Vespers, Compline)
+  // 6. GOSPEL CANTICLE (Lauds, Vespers, Compline)
   if (hour === 'lauds') {
+    const benedictusAnt =
+      day.season === 'Advent'
+        ? 'The Lord will come with mighty power, and he will enlighten the eyes of his servants, alleluia.'
+        : 'Through the tender compassion of our God, the dawn from on high shall break upon us.';
     sections.push({
       id: 'canticle',
-      title: 'Canticle of Zechariah (Benedictus)',
+      title: 'CANTICLE OF ZECHARIAH',
       subtitle: 'Luke 1:68-79',
       blocks: [
         {
           id: 'cant-ant',
           kind: 'antiphon',
           label: 'Ant.',
-          text: 'Through the tender compassion of our God, the dawn from on high shall break upon us.',
+          text: benedictusAnt,
         },
         {
           id: 'cant-body',
           kind: 'canticle',
           text: '✠ Blessed be the Lord, the God of Israel;\nhe has come to his people and set them free.\nHe has raised up for us a mighty savior,\nborn of the house of his servant David.\nIn the tender compassion of our God\nthe dawn from on high shall break upon us,\nto shine on those who dwell in darkness and the shadow of death,\nand to guide our feet into the way of peace.',
         },
+        {
+          id: 'cant-glory',
+          kind: 'prayer',
+          text: GLORY_BE_RESPONSE,
+        },
+        {
+          id: 'cant-ant-end',
+          kind: 'antiphon',
+          label: 'Ant.',
+          text: benedictusAnt,
+        },
       ],
     });
   } else if (hour === 'vespers') {
     const oAnt = month === 12 && dayNum >= 17 && dayNum <= 23 ? O_ANTIPHONS[dayNum] : null;
+    const magnificatAnt = oAnt
+      ? oAnt.english
+      : 'My soul proclaims the greatness of the Lord, and my spirit rejoices in God my Savior.';
     sections.push({
       id: 'canticle',
-      title: 'Canticle of Mary (Magnificat)',
+      title: 'CANTICLE OF MARY',
       subtitle: 'Luke 1:46-55',
       blocks: [
         {
           id: 'cant-ant',
           kind: 'antiphon',
           label: oAnt ? `Ant. (${oAnt.latin})` : 'Ant.',
-          text: oAnt
-            ? oAnt.english
-            : 'My soul proclaims the greatness of the Lord, and my spirit rejoices in God my Savior.',
+          text: magnificatAnt,
         },
         {
           id: 'cant-body',
           kind: 'canticle',
-          text: '✠ My soul proclaims the greatness of the Lord,\nmy spirit rejoices in God my Savior,\nfor he has looked with favor on his lowly servant.\nFrom this day all generations will call me blessed:\nthe Almighty has done great things for me,\nand holy is his Name.\nHe has mercy on those who fear him\nin every generation.',
+          text: '✠ My soul proclaims the greatness of the Lord,\nmy spirit rejoices in God my Savior,\nfor he has looked with favor on his lowly servant.\nFrom this day all generations will call me blessed:\nthe Almighty has done great things for me,\nand holy is his Name.\nHe has mercy on those who fear him\nin every generation.\nHe has shown the strength of his arm,\nhe has scattered the proud in their conceit.\nHe has cast down the mighty from their thrones,\nand has lifted up the lowly.\nHe has filled the hungry with good things,\nand the rich he has sent away empty.\nHe has come to the help of his servant Israel\nfor he has remembered his promise of mercy,\nthe promise he made to our fathers,\nto Abraham and his children for ever.',
+        },
+        {
+          id: 'cant-glory',
+          kind: 'prayer',
+          text: GLORY_BE_RESPONSE,
+        },
+        {
+          id: 'cant-ant-end',
+          kind: 'antiphon',
+          label: 'Ant.',
+          text: magnificatAnt,
         },
       ],
     });
   } else if (hour === 'compline') {
+    const nuncAnt =
+      'Protect us, Lord, as we stay awake; watch over us as we sleep, that awake we may keep watch with Christ, and asleep, rest in his peace.';
     sections.push({
       id: 'canticle',
-      title: 'Canticle of Simeon (Nunc Dimittis)',
+      title: 'CANTICLE OF SIMEON',
       subtitle: 'Luke 2:29-32',
       blocks: [
         {
           id: 'cant-ant',
           kind: 'antiphon',
           label: 'Ant.',
-          text: 'Protect us, Lord, as we stay awake; watch over us as we sleep, that awake we may keep watch with Christ, and asleep, rest in his peace.',
+          text: nuncAnt,
         },
         {
           id: 'cant-body',
           kind: 'canticle',
           text: '✠ Lord, now you let your servant go in peace;\nyour word has been fulfilled:\nmy own eyes have seen the salvation\nwhich you have prepared in the sight of every people:\na light to reveal you to the nations\nand the glory of your people Israel.',
         },
+        {
+          id: 'cant-glory',
+          kind: 'prayer',
+          text: GLORY_BE_RESPONSE,
+        },
+        {
+          id: 'cant-ant-end',
+          kind: 'antiphon',
+          label: 'Ant.',
+          text: nuncAnt,
+        },
       ],
     });
   }
 
-  // 7. Intercessions & Lord's Prayer (for Lauds / Vespers)
+  // 7. INTERCESSIONS & OUR FATHER (Lauds / Vespers)
   if (hour === 'lauds' || hour === 'vespers') {
+    const intercessionText =
+      day.season === 'Advent'
+        ? 'Let us pray to Christ our Lord, who came to save us and will come again in glory:\n— Come, Lord Jesus.\nO Lord, you are the King of all nations and the desire of every human heart,\n— guide the Church and all peoples in the path of peace.\nLook with mercy upon the poor, the sick, and all who await your consolation,\n— fill their hearts with hope and strength.\nRemember those who have gone before us marked with the sign of faith,\n— welcome them into the light of your eternal kingdom.'
+        : 'Let us pray to Christ our Lord, who lives forever to intercede for us:\n— Lord, hear our prayer.\nStrengthen your Church in faith, hope, and charity,\n— and keep us faithful in your service.\nLook with mercy upon the sick, the lonely, and all who seek your peace today,\n— grant them healing and consolation.';
+
     sections.push({
       id: 'intercessions',
-      title: 'Intercessions',
+      title: 'INTERCESSIONS',
       blocks: [
         {
           id: 'inter-1',
           kind: 'intercession',
-          text: 'Let us pray to Christ our Lord, who lives forever to intercede for us:\nLord, strengthen your Church in faith, hope, and charity.\nLook with mercy upon the sick, the lonely, and all who seek your peace today.',
+          text: intercessionText,
         },
       ],
     });
     sections.push({
       id: 'lords-prayer',
-      title: 'The Lord’s Prayer',
+      title: 'OUR FATHER',
       blocks: [
         {
           id: 'our-father',
@@ -794,26 +751,35 @@ export async function fetchStaticLiturgicalHour(
     });
   }
 
-  // 8. Concluding Prayer & Dismissal
+  // 8. CONCLUDING PRAYER & DISMISSAL
   sections.push({
     id: 'concluding',
-    title: 'Concluding Prayer & Dismissal',
+    title: 'CONCLUDING PRAYER',
     blocks: [
       {
         id: 'conc-prayer',
         kind: 'prayer',
         text:
           hour === 'compline'
-            ? 'Visit this house, we pray you, Lord: drive far away from it all the snares of the enemy. May your holy angels stay here and guard us in peace, and let your blessing be always upon us. Through Christ our Lord. Amen.'
-            : `Lord God, graciously hear the prayers of your people on this ${day.title}. Guide our hearts in your light and bring us to the joy of your eternal Kingdom. Through Christ our Lord. Amen.`,
+            ? 'Visit this house, we pray you, Lord: drive far away from it all the snares of the enemy. May your holy angels stay here and guard us in peace, and let your blessing be always upon us. Through Christ our Lord.\n— Amen.'
+            : day.season === 'Advent'
+              ? 'O God, who seeing the human race fallen into death willed to redeem it by the coming of your Only Begotten Son, grant, we pray, that those who confess his Incarnation with humble fervor may merit his company as their Redeemer. Who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever.\n— Amen.'
+              : `Lord God, graciously hear the prayers of your people on this ${effectiveTitle}. Guide our hearts in your light and bring us to the joy of your eternal Kingdom. Through Christ our Lord.\n— Amen.`,
       },
+    ],
+  });
+
+  sections.push({
+    id: 'dismissal',
+    title: 'DISMISSAL',
+    blocks: [
       {
-        id: 'dismissal',
+        id: 'dismissal-1',
         kind: 'versicle',
         text:
           hour === 'compline'
-            ? 'May the all-powerful Lord grant us a restful night and a peaceful death.\n℟. Amen.'
-            : 'May the Lord bless us, protect us from all evil, and bring us to everlasting life.\n℟. Amen.',
+            ? 'May the all-powerful Lord grant us a restful night and a peaceful death.\n— Amen.'
+            : 'May the Lord bless us, protect us from all evil, and bring us to everlasting life.\n— Amen.',
       },
     ],
   });
@@ -821,11 +787,13 @@ export async function fetchStaticLiturgicalHour(
   return {
     date,
     hour,
-    hourTitle: meta.title,
+    hourTitle: hourHeadingName,
     latinTitle: meta.latinTitle,
-    liturgicalDayTitle: liturgicalDayTitle || day.title,
+    liturgicalDayTitle: effectiveTitle,
+    liturgicalHeading,
+    ribbonPlacement,
     copyrightNote:
-      'Running in standalone GitHub Pages mode with public-domain World English Bible passages and traditional Catholic prayers. Open DivineOffice.org below for the official ICEL/Grail liturgical text and audio.',
+      'Psalter follows the Roman 4-Week Liturgy of the Hours with public-domain World English Bible scripture and traditional Catholic prayers. Open DivineOffice.org for the official ICEL/Grail text and audio.',
     sections,
     sources: [
       { url: OFFICIAL_LINKS.divineOffice, title: 'DivineOffice.org' },

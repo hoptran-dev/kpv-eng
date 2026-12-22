@@ -12,7 +12,7 @@ interface AudioPlayerBarProps {
   onClose: () => void;
 }
 
-const RATES = [0.75, 1, 1.15];
+const RATES = [0.75, 0.8, 1, 1.15];
 
 export function AudioPlayerBar({
   isOpen,

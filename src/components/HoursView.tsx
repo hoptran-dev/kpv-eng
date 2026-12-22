@@ -111,19 +111,6 @@ export function HoursView({
         })}
       </div>
 
-      {/* Title Heading */}
-      <div className="space-y-0.5">
-        <p className="text-[12px] italic" style={{ color: 'var(--reader-rubric)', fontFamily: 'var(--reader-font-en)' }}>
-          {currentMeta.latinTitle}
-        </p>
-        <h1
-          className="text-[26px] leading-tight font-semibold tracking-tight"
-          style={{ fontFamily: 'var(--reader-font-en)' }}
-        >
-          {currentMeta.title}
-        </h1>
-      </div>
-
       {/* Reading Display Mode & Utility Bar */}
       <ReadingToolbar
         displayMode={displayMode}
@@ -159,6 +146,30 @@ export function HoursView({
           </button>
         </div>
       )}
+
+      {/* Centered Breviary Title & Tapered Divider */}
+      <header className="pt-2 pb-1 text-center space-y-2.5">
+        <h1
+          className="text-[28px] leading-tight font-normal tracking-tight"
+          style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-text)' }}
+        >
+          {hourData?.hourTitle || currentMeta.title}
+        </h1>
+        <div className="flex justify-center" aria-hidden="true">
+          <svg
+            width="180"
+            height="6"
+            viewBox="0 0 180 6"
+            fill="none"
+            className="opacity-70"
+          >
+            <path
+              d="M2 3C42 1.2 138 1.2 178 3C138 4.8 42 4.8 2 3Z"
+              fill="var(--reader-secondary)"
+            />
+          </svg>
+        </div>
+      </header>
 
       {/* Loading Skeleton */}
       {loading && !hourData && (
@@ -198,34 +209,52 @@ export function HoursView({
 
       {/* Liturgical Sections */}
       {hourData && (
-        <article className="space-y-7 pb-6">
-          {hourData.copyrightNote && (
-            <p
-              className="text-[12.5px] leading-relaxed p-3 rounded-xl"
-              style={{
-                backgroundColor: 'var(--reader-surface)',
-                color: 'var(--reader-secondary)',
-              }}
+        <article className="space-y-6 pb-6">
+          {/* Ribbon Placement (Divine Office style) */}
+          {hourData.ribbonPlacement && hourData.ribbonPlacement.length > 0 && (
+            <div
+              className="space-y-0.5 text-[15px] leading-relaxed"
+              style={{ fontFamily: 'var(--reader-font-en)' }}
             >
-              {hourData.copyrightNote}
+              <p style={{ color: 'var(--reader-rubric)' }}>Ribbon Placement:</p>
+              {hourData.ribbonPlacement.map((line, i) => (
+                <p key={i} style={{ color: 'var(--reader-text)' }}>
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Liturgical Day Red Heading */}
+          {(hourData.liturgicalHeading || hourData.liturgicalDayTitle) && (
+            <p
+              className="text-[17.5px] leading-snug font-normal pt-1"
+              style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-rubric)' }}
+            >
+              {hourData.liturgicalHeading || `${hourData.hourTitle} · ${hourData.liturgicalDayTitle}`}
             </p>
           )}
 
           {hourData.sections.map((section) => (
-            <section key={section.id} className="space-y-3">
-              <div className="pb-1 border-b" style={{ borderColor: 'var(--reader-border)' }}>
-                <h2
-                  className="text-[19px] font-semibold tracking-tight"
-                  style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-rubric)' }}
-                >
-                  {section.title}
-                </h2>
-                {section.subtitle && (
-                  <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--reader-secondary)' }}>
-                    {section.subtitle}
-                  </p>
-                )}
-              </div>
+            <section key={section.id} className="space-y-3.5">
+              {section.title && (
+                <div className="pt-1 space-y-0.5">
+                  <h2
+                    className="text-[16px] font-medium tracking-[0.06em] uppercase"
+                    style={{ fontFamily: 'var(--reader-font-en)', color: 'var(--reader-rubric)' }}
+                  >
+                    {section.title}
+                  </h2>
+                  {section.subtitle && (
+                    <p
+                      className="text-[13px] italic"
+                      style={{ color: 'var(--reader-secondary)', fontFamily: 'var(--reader-font-en)' }}
+                    >
+                      {section.subtitle}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="space-y-4">
                 {section.blocks.map((block) => (
@@ -249,9 +278,18 @@ export function HoursView({
 
           {/* Official Source Footer */}
           <footer
-            className="pt-4 border-t space-y-3"
+            className="pt-5 border-t space-y-3"
             style={{ borderColor: 'var(--reader-border)' }}
           >
+            {hourData.copyrightNote && (
+              <p
+                className="text-[12px] leading-relaxed"
+                style={{ color: 'var(--reader-secondary)' }}
+              >
+                {hourData.copyrightNote}
+              </p>
+            )}
+
             <a
               href={OFFICIAL_LINKS.divineOffice}
               target="_blank"
