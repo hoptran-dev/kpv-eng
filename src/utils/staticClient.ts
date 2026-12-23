@@ -480,7 +480,15 @@ async function fetchPublicDomainBibleText(reference: string): Promise<string | n
 }
 
 export async function fetchStaticLiturgicalDay(date: string): Promise<LiturgicalDay> {
-  return computeLiturgicalDay(date);
+  const day = computeLiturgicalDay(date);
+  const indexMeta = await fetchPrefetchedJson<{ availableHours?: HourId[] }>(
+    `liturgy-data/${date}/index.json`
+  );
+  const availableHours: HourId[] =
+    Array.isArray(indexMeta?.availableHours) && indexMeta.availableHours.length > 0
+      ? indexMeta.availableHours
+      : ['invitatory', 'lauds', 'daytime', 'vespers', 'compline'];
+  return { ...day, availableHours };
 }
 
 const GLORY_BE_RESPONSE =
@@ -557,6 +565,43 @@ export async function fetchStaticLiturgicalHour(
 
   const sections: LiturgicalSection[] = [];
 
+  // Special static fallback for About Today
+  if (hour === 'about') {
+    return {
+      date,
+      hour,
+      hourTitle: 'About',
+      latinTitle: meta.latinTitle,
+      liturgicalDayTitle: effectiveTitle,
+      liturgicalHeading: effectiveTitle,
+      copyrightNote: 'Open DivineOffice.org for the full About Today article.',
+      sections: [
+        {
+          id: 'about-summary',
+          title: '',
+          blocks: [
+            {
+              id: 'about-1',
+              kind: 'reading',
+              text: day.saintBrief,
+            },
+            ...(day.dailyReflection
+              ? [
+                  {
+                    id: 'about-2',
+                    kind: 'reading' as const,
+                    text: day.dailyReflection,
+                  },
+                ]
+              : []),
+          ],
+        },
+      ],
+      sources: [{ url: OFFICIAL_LINKS.divineOffice, title: 'DivineOffice.org' }],
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+
   // 1. Opening Dialogue (no redundant header, matching Divine Office breviary layout)
   sections.push({
     id: 'opening',
@@ -566,7 +611,7 @@ export async function fetchStaticLiturgicalHour(
         id: 'intro-versicle',
         kind: 'versicle',
         text:
-          hour === 'readings'
+          hour === 'invitatory'
             ? 'Lord, open my lips.\n— And my mouth will proclaim your praise.'
             : 'God, come to my assistance.\n— Lord, make haste to help me.',
       },
@@ -1174,7 +1219,7 @@ async function translateSegmentStatic(text: string, signal?: AbortSignal): Promi
 
 const prefetchedViCache = new Map<string, TranslationMap>();
 
-async function loadPrefetchedViMap(scopeKey?: string): Promise<TranslationMap | null> {
+export async function loadPrefetchedViMap(scopeKey?: string): Promise<TranslationMap | null> {
   if (!scopeKey) return null;
   if (prefetchedViCache.has(scopeKey)) return prefetchedViCache.get(scopeKey) ?? null;
 

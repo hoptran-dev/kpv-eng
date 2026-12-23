@@ -6,20 +6,31 @@ import {
   parseIBreviaryMassHtml,
 } from './officialSources';
 
-test('parseDivineOfficeDayIndex maps all 5 canonical Hours from daily index HTML', () => {
+test('parseDivineOfficeDayIndex maps About, Invitatory, Morning, Midday, Evening, and Night from daily index HTML', () => {
   const sampleHtml = `
-    <a href="https://divineoffice.org/1222-adv-w04-tue-or/?date=20261222">OR</a>
-    <a href="https://divineoffice.org/1222-adv-w04-tue-mp/?date=20261222">MP</a>
-    <a href="https://divineoffice.org/1222-adv-w04-tue-dp2/?date=20261222">DP2</a>
-    <a href="https://divineoffice.org/1222-adv-w04-tue-ep/?date=20261222">EP</a>
-    <a href="https://divineoffice.org/ord-tue-np-w2-w4/?date=20261222">NP</a>
+    <a href="https://divineoffice.org/about-1225-christmas/?date=20261225">About Today</a>
+    <a href="https://divineoffice.org/ip-1225-to-epiphany-psalm095/?date=20261225">Invitatory</a>
+    <a href="https://divineoffice.org/1225-mp/?date=20261225">Morning Prayer</a>
+    <a href="https://divineoffice.org/1225-dp2/?date=20261225">Midday Prayer</a>
+    <a href="https://divineoffice.org/1225-ep2/?date=20261225">Evening Prayer II</a>
+    <a href="https://divineoffice.org/ord-sun-np2-w2-w4/?date=20261225">Night Prayer II</a>
   `;
-  const map = parseDivineOfficeDayIndex(sampleHtml, '2026-12-22');
-  assert.equal(map.readings, 'https://divineoffice.org/1222-adv-w04-tue-or/?date=20261222');
-  assert.equal(map.lauds, 'https://divineoffice.org/1222-adv-w04-tue-mp/?date=20261222');
-  assert.equal(map.daytime, 'https://divineoffice.org/1222-adv-w04-tue-dp2/?date=20261222');
-  assert.equal(map.vespers, 'https://divineoffice.org/1222-adv-w04-tue-ep/?date=20261222');
-  assert.equal(map.compline, 'https://divineoffice.org/ord-tue-np-w2-w4/?date=20261222');
+  const map = parseDivineOfficeDayIndex(sampleHtml, '2026-12-25');
+  assert.equal(map.about, 'https://divineoffice.org/about-1225-christmas/?date=20261225');
+  assert.equal(map.invitatory, 'https://divineoffice.org/ip-1225-to-epiphany-psalm095/?date=20261225');
+  assert.equal(map.lauds, 'https://divineoffice.org/1225-mp/?date=20261225');
+  assert.equal(map.daytime, 'https://divineoffice.org/1225-dp2/?date=20261225');
+  assert.equal(map.vespers, 'https://divineoffice.org/1225-ep2/?date=20261225');
+  assert.equal(map.compline, 'https://divineoffice.org/ord-sun-np2-w2-w4/?date=20261225');
+
+  const weekdayHtml = `
+    <a href="https://divineoffice.org/1222-ip-psalm95/?date=20261222">Invitatory</a>
+    <a href="https://divineoffice.org/night-prayer-i/?date=20261222">Night Prayer I</a>
+  `;
+  const weekdayMap = parseDivineOfficeDayIndex(weekdayHtml, '2026-12-22');
+  assert.equal(weekdayMap.about, undefined);
+  assert.equal(weekdayMap.invitatory, 'https://divineoffice.org/1222-ip-psalm95/?date=20261222');
+  assert.equal(weekdayMap.compline, 'https://divineoffice.org/night-prayer-i/?date=20261222');
 });
 
 test('parseDivineOfficeHourHtml extracts ribbon placement, heading, audioUrl, and preserves exact line breaks', () => {

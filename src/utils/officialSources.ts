@@ -120,10 +120,14 @@ export function parseDivineOfficeDayIndex(
     slug.startsWith(`${token}-`);
 
   return {
-    readings: pick([
-      (s) => hasToken(s, 'or') && !s.includes('ord-'),
-      (s) => s.includes('-or-'),
-      (s) => s.endsWith('-or'),
+    about: pick([
+      (s) => s.startsWith('about-'),
+      (s) => hasToken(s, 'about'),
+    ]),
+    invitatory: pick([
+      (s) => hasToken(s, 'ip'),
+      (s) => s.includes('-ip-'),
+      (s) => s.startsWith('ip-'),
     ]),
     lauds: pick([
       (s) => hasToken(s, 'mp'),
@@ -142,7 +146,10 @@ export function parseDivineOfficeDayIndex(
       (s) => s.includes('-ep-'),
     ]),
     compline: pick([
+      (s) => hasToken(s, 'np2'),
       (s) => hasToken(s, 'np'),
+      (s) => hasToken(s, 'np1'),
+      (s) => s.includes('night-prayer'),
       (s) => s.includes('-np-'),
     ]),
   };
@@ -250,17 +257,18 @@ export function parseDivineOfficeHourHtml(
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '');
 
-  // Extract <p ...>...</p> blocks sequentially
-  const pRegex = /<p([^>]*)>([\s\S]*?)<\/p>/gi;
-  const paragraphs: Array<{ attrs: string; inner: string; text: string }> = [];
+  // Extract <p ...>...</p> and <h2/h3 ...>...</h2/h3> blocks sequentially (About pages use <h2> titles)
+  const blockRegex = /<(p|h2|h3)([^>]*)>([\s\S]*?)<\/\1>/gi;
+  const paragraphs: Array<{ tag: string; attrs: string; inner: string; text: string }> = [];
   let pMatch: RegExpExecArray | null;
-  while ((pMatch = pRegex.exec(entryHtml)) !== null) {
-    const attrs = pMatch[1] || '';
-    const inner = pMatch[2] || '';
+  while ((pMatch = blockRegex.exec(entryHtml)) !== null) {
+    const tag = (pMatch[1] || 'p').toLowerCase();
+    const attrs = pMatch[2] || '';
+    const inner = pMatch[3] || '';
     const text = htmlParagraphToLines(inner, false);
     if (!text) continue;
     if (/^↑?\s*to top$/i.test(text)) continue;
-    paragraphs.push({ attrs, inner, text });
+    paragraphs.push({ tag, attrs, inner, text });
   }
 
   const ribbonPlacement: string[] = [];
@@ -303,6 +311,21 @@ export function parseDivineOfficeHourHtml(
       continue;
     }
     inRibbon = false;
+
+    // 1b. Heading tags (<h2> / <h3>) used on About Today pages
+    if (p.tag === 'h2' || p.tag === 'h3') {
+      if (!liturgicalHeading && currentSection.blocks.length <= 2) {
+        liturgicalHeading = p.text.replace(/\n+/g, ' ').trim();
+      } else {
+        pushBlock({
+          kind: 'rubric',
+          text: p.text,
+          centered: isCentered,
+          preserveLines: true,
+        });
+      }
+      continue;
+    }
 
     // 2. Red liturgical day heading right before opening dialogue
     if (
@@ -379,10 +402,16 @@ export function parseDivineOfficeHourHtml(
       continue;
     }
 
-    // 7. Determine natural semantic kind based on current section
+    // 7. Determine natural semantic kind based on current section and hour
     let kind: BlockKind = 'prayer';
     const secTitle = currentSection.title.toUpperCase();
-    if (currentSection.id === 'opening') {
+    if (hour === 'about') {
+      kind = 'reading';
+    } else if (hour === 'invitatory') {
+      if (p.text.includes('—')) kind = 'versicle';
+      else if (/^Glory to the Father/i.test(p.text)) kind = 'prayer';
+      else kind = 'psalm';
+    } else if (currentSection.id === 'opening') {
       kind = p.text.includes('—') ? 'versicle' : 'prayer';
     } else if (secTitle.includes('HYMN')) {
       kind = 'hymn';
@@ -403,7 +432,7 @@ export function parseDivineOfficeHourHtml(
     pushBlock({
       kind,
       text: p.text,
-      preserveLines: true,
+      preserveLines: hour !== 'about' || p.text.includes('\n'),
     });
   }
 
@@ -563,11 +592,15 @@ async function fetchTextWithTimeout(
   }
 }
 
-export async function fetchLiveDivineOfficeHour(
+const dayIndexCache = new Map<string, Partial<Record<HourId, string>>>();
+
+export async function fetchLiveDivineOfficeDayIndex(
   isoDate: string,
-  hour: HourId,
-  fallbackDayTitle?: string
-): Promise<LiturgicalHourData> {
+  forceRefresh = false
+): Promise<Partial<Record<HourId, string>>> {
+  if (!forceRefresh && dayIndexCache.has(isoDate)) {
+    return dayIndexCache.get(isoDate)!;
+  }
   const compact = isoToCompactDate(isoDate);
   const indexUrl = `https://divineoffice.org/?date=${compact}`;
   const indexRes = await fetchTextWithTimeout(indexUrl);
@@ -576,6 +609,16 @@ export async function fetchLiveDivineOfficeHour(
   }
   const indexHtml = await indexRes.text();
   const hourMap = parseDivineOfficeDayIndex(indexHtml, isoDate);
+  dayIndexCache.set(isoDate, hourMap);
+  return hourMap;
+}
+
+export async function fetchLiveDivineOfficeHour(
+  isoDate: string,
+  hour: HourId,
+  fallbackDayTitle?: string
+): Promise<LiturgicalHourData> {
+  const hourMap = await fetchLiveDivineOfficeDayIndex(isoDate);
   const targetUrl = hourMap[hour];
   if (!targetUrl) {
     throw new Error(`Could not locate ${hour} link on DivineOffice.org for ${isoDate}`);

@@ -29,7 +29,10 @@ export function TodayView({
   onOpenMass,
 }: TodayViewProps) {
   const vestment = getVestmentMeta(day?.vestmentColor ?? 'green');
-  const suggestedMeta = HOUR_OPTIONS.find((h) => h.id === suggestedHour) ?? HOUR_OPTIONS[1];
+  const suggestedMeta = HOUR_OPTIONS.find((h) => h.id === suggestedHour) ?? HOUR_OPTIONS[2];
+  const visibleHours = HOUR_OPTIONS.filter(
+    (h) => !h.optional || Boolean(day?.availableHours?.includes(h.id))
+  );
 
   return (
     <div className="px-4 py-4 space-y-6">
@@ -214,7 +217,7 @@ export function TodayView({
             backgroundColor: 'var(--reader-bg)',
           }}
         >
-          {HOUR_OPTIONS.map((hour) => (
+          {visibleHours.map((hour) => (
             <button
               key={hour.id}
               type="button"

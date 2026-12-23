@@ -22,7 +22,7 @@ test('isValidIsoDate rejects malformed dates', () => {
 });
 
 test('getSuggestedHour maps local time of day accurately', () => {
-  assert.equal(getSuggestedHour(3), 'readings');
+  assert.equal(getSuggestedHour(3), 'invitatory');
   assert.equal(getSuggestedHour(7), 'lauds');
   assert.equal(getSuggestedHour(12), 'daytime');
   assert.equal(getSuggestedHour(18), 'vespers');

@@ -16,14 +16,24 @@ export const HOUR_OPTIONS: Array<{
   latinTitle: string;
   timeRange: string;
   description: string;
+  optional?: boolean;
 }> = [
   {
-    id: 'readings',
-    shortLabel: 'Readings',
-    title: 'Office of Readings',
-    latinTitle: 'Officium Lectionis',
-    timeRange: 'Anytime · Vigil',
-    description: 'Extended Scripture and patristic reflection.',
+    id: 'about',
+    shortLabel: 'About',
+    title: 'About',
+    latinTitle: 'De Die',
+    timeRange: 'Feast & Solemnity',
+    description: 'Background and reflection on today’s celebration.',
+    optional: true,
+  },
+  {
+    id: 'invitatory',
+    shortLabel: 'Invitatory',
+    title: 'Invitatory',
+    latinTitle: 'Invitatorium',
+    timeRange: 'Opening of the Day',
+    description: 'Psalm 95 calling the heart to worship.',
   },
   {
     id: 'lauds',
@@ -35,8 +45,8 @@ export const HOUR_OPTIONS: Array<{
   },
   {
     id: 'daytime',
-    shortLabel: 'Daytime',
-    title: 'Daytime Prayer',
+    shortLabel: 'Midday',
+    title: 'Midday Prayer',
     latinTitle: 'Hora Media',
     timeRange: '10:00 AM – 4:00 PM',
     description: 'Brief midday pause in God’s presence.',

@@ -1,13 +1,11 @@
-import { BookA, Headphones, RefreshCw, SunMedium } from 'lucide-react';
+import { BookA, Headphones, Maximize2, RefreshCw, SunMedium } from 'lucide-react';
 import type {
-  BilingualLayout,
   DisplayMode,
   IpaDialect,
 } from '../types/liturgy';
 
 interface ReadingToolbarProps {
   displayMode: DisplayMode;
-  bilingualLayout: BilingualLayout;
   ipaDialect: IpaDialect;
   tapToLookup: boolean;
   wakeLockActive: boolean;
@@ -15,11 +13,11 @@ interface ReadingToolbarProps {
   isRefreshing: boolean;
   isAudioOpen: boolean;
   onChangeMode: (mode: DisplayMode) => void;
-  onChangeLayout: (layout: BilingualLayout) => void;
   onChangeDialect: (dialect: IpaDialect) => void;
   onToggleLookup: () => void;
   onToggleWakeLock: () => void;
   onToggleAudio: () => void;
+  onEnterLandscapeReading: () => void;
   onRefresh: () => void;
 }
 
@@ -31,7 +29,6 @@ const MODES: Array<{ id: DisplayMode; label: string }> = [
 
 export function ReadingToolbar({
   displayMode,
-  bilingualLayout,
   ipaDialect,
   tapToLookup,
   wakeLockActive,
@@ -39,11 +36,11 @@ export function ReadingToolbar({
   isRefreshing,
   isAudioOpen,
   onChangeMode,
-  onChangeLayout,
   onChangeDialect,
   onToggleLookup,
   onToggleWakeLock,
   onToggleAudio,
+  onEnterLandscapeReading,
   onRefresh,
 }: ReadingToolbarProps) {
   return (
@@ -86,39 +83,7 @@ export function ReadingToolbar({
       {/* Contextual sub-controls row */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5">
-          {displayMode === 'en-vi' && (
-            <div
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg"
-              style={{ backgroundColor: 'var(--reader-surface)' }}
-            >
-              <button
-                type="button"
-                onClick={() => onChangeLayout('stacked')}
-                className="min-h-[32px] px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                style={
-                  bilingualLayout === 'stacked'
-                    ? { backgroundColor: 'var(--reader-bg)', color: 'var(--reader-text)' }
-                    : { color: 'var(--reader-secondary)' }
-                }
-              >
-                Stacked
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeLayout('side-by-side')}
-                className="min-h-[32px] px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                style={
-                  bilingualLayout === 'side-by-side'
-                    ? { backgroundColor: 'var(--reader-bg)', color: 'var(--reader-text)' }
-                    : { color: 'var(--reader-secondary)' }
-                }
-              >
-                Side-by-Side
-              </button>
-            </div>
-          )}
-
-          {displayMode === 'en-ipa' && (
+          {displayMode === 'en-ipa' ? (
             <div
               className="inline-flex items-center gap-0.5 p-0.5 rounded-lg"
               style={{ backgroundColor: 'var(--reader-surface)' }}
@@ -148,9 +113,7 @@ export function ReadingToolbar({
                 UK IPA
               </button>
             </div>
-          )}
-
-          {displayMode === 'en' && (
+          ) : (
             <button
               type="button"
               onClick={onToggleLookup}
@@ -169,7 +132,7 @@ export function ReadingToolbar({
 
         {/* Right utility actions */}
         <div className="flex items-center gap-0.5">
-          {displayMode !== 'en' && (
+          {displayMode === 'en-ipa' && (
             <button
               type="button"
               onClick={onToggleLookup}
@@ -184,6 +147,16 @@ export function ReadingToolbar({
               <BookA className="w-[17px] h-[17px]" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={onEnterLandscapeReading}
+            aria-label="Full-screen landscape reading mode"
+            title="Chế độ đọc ngang / toàn màn hình"
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer"
+            style={{ color: 'var(--reader-secondary)' }}
+          >
+            <Maximize2 className="w-[16px] h-[16px]" />
+          </button>
           <button
             type="button"
             onClick={onToggleAudio}
@@ -217,7 +190,7 @@ export function ReadingToolbar({
             onClick={onRefresh}
             disabled={isRefreshing}
             aria-label="Refresh liturgical content"
-            title="Refresh from Google Search"
+            title="Refresh liturgical content"
             className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer disabled:opacity-40"
             style={{ color: 'var(--reader-secondary)' }}
           >

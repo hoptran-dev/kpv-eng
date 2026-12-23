@@ -532,8 +532,10 @@ function getSeasonalHymn(hour: HourId, season: string, month: number, dayNum: nu
   }
 
   const ordinaryHymns: Record<HourId, string> = {
-    readings:
-      'O loving Creator of night and of dawn,\nWatch over your servants who gather to pray;\nEnlighten our minds with the truth of your Word,\nAnd guide every footstep throughout the new day.',
+    about:
+      'O loving Creator of night and of dawn,\nWatch over your servants who gather to pray.',
+    invitatory:
+      'Come, let us sing to the Lord\nand shout with joy to the Rock who saves us.',
     lauds:
       'Now that the daylight fills the sky,\nWe lift our hearts to God on high,\nThat he, in all we do or say,\nWould keep us free from harm today.',
     daytime:
@@ -573,12 +575,18 @@ function getReadingAndResponsory(
   }
 
   const defaults: Record<HourId, { readingRef: string; readingFallback: string; responsory: string }> = {
-    readings: {
-      readingRef: dow % 2 === 0 ? 'Isaiah 40:28-31' : 'Romans 8:31-39',
+    about: {
+      readingRef: 'Psalm 95:1-7',
       readingFallback:
-        'Those who wait for the Lord will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint.',
+        'Come, let us sing to the Lord and shout with joy to the Rock who saves us.',
+      responsory: 'Come, let us worship Christ the Lord.',
+    },
+    invitatory: {
+      readingRef: 'Psalm 95:1-11',
+      readingFallback:
+        'Come, let us sing to the Lord and shout with joy to the Rock who saves us.\nLet us approach him with praise and thanksgiving and sing joyful songs to the Lord.',
       responsory:
-        'Your word is a lamp for my feet, O Lord.\n— And a light upon my path.',
+        'Lord, open my lips.\n— And my mouth will proclaim your praise.',
     },
     lauds: {
       readingRef: 'Romans 13:11-12',
@@ -649,6 +657,17 @@ export function getHourPsalterSelection(params: {
     psalterDayLabel = `Night Prayer · ${WEEKDAY_NAMES[dow]}`;
   } else if (hour === 'daytime') {
     psalms = DAYTIME_PSALTER[dow];
+  } else if (hour === 'invitatory') {
+    psalms = [
+      {
+        ref: 'Psalm 95:1-11',
+        label: 'Psalm 95',
+        antiphon: 'Come, let us worship Christ the Lord.',
+        fallback:
+          'Come, let us sing to the Lord\nand shout with joy to the Rock who saves us.\nLet us approach him with praise and thanksgiving\nand sing joyful songs to the Lord.',
+      },
+    ];
+    psalterDayLabel = 'Invitatory · Psalm 95';
   } else {
     psalms = READINGS_PSALTER[dow];
   }

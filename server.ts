@@ -6,7 +6,11 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import type { HourId, LiturgicalHourData, MassData } from './src/types/liturgy.ts';
 import { computeLiturgicalDay } from './src/utils/romanCalendar.ts';
-import { fetchLiveDivineOfficeHour, fetchLiveIBreviaryMass } from './src/utils/officialSources.ts';
+import {
+  fetchLiveDivineOfficeDayIndex,
+  fetchLiveDivineOfficeHour,
+  fetchLiveIBreviaryMass,
+} from './src/utils/officialSources.ts';
 import {
   isValidVietnameseTranslation,
   matchTraditionalVi,
@@ -143,7 +147,18 @@ app.post('/api/liturgy/day', async (req: Request, res: Response) => {
       return;
     }
     const day = computeLiturgicalDay(date);
-    res.json(day);
+    let availableHours: HourId[] = ['invitatory', 'lauds', 'daytime', 'vespers', 'compline'];
+    try {
+      const indexMap = await fetchLiveDivineOfficeDayIndex(date);
+      const ordered: HourId[] = ['about', 'invitatory', 'lauds', 'daytime', 'vespers', 'compline'];
+      const present = ordered.filter((h) => Boolean(indexMap[h]));
+      if (present.length > 0) {
+        availableHours = present;
+      }
+    } catch {
+      // Keep default hours if index check fails transiently
+    }
+    res.json({ ...day, availableHours });
   } catch (err) {
     handleApiError(res, err, 'Failed to fetch liturgical day information.');
   }
@@ -153,7 +168,7 @@ app.post('/api/liturgy/day', async (req: Request, res: Response) => {
 app.post('/api/liturgy/hour', async (req: Request, res: Response) => {
   try {
     const { date, hour, liturgicalDayTitle, forceRefresh } = req.body ?? {};
-    const validHours = new Set(['readings', 'lauds', 'daytime', 'vespers', 'compline']);
+    const validHours = new Set(['about', 'invitatory', 'lauds', 'daytime', 'vespers', 'compline']);
     if (!isValidDateParam(date) || typeof hour !== 'string' || !validHours.has(hour)) {
       res.status(400).json({ error: 'Valid date and hour id are required.' });
       return;

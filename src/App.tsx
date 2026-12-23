@@ -1,3 +1,4 @@
+import { Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppearanceDrawer } from './components/AppearanceDrawer';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
@@ -12,7 +13,6 @@ import { VocabMoreView } from './components/VocabMoreView';
 import { DEFAULT_SETTINGS, getFontCssStack } from './data/defaults';
 import type {
   AppTab,
-  BilingualLayout,
   DisplayMode,
   HourId,
   IpaBlockMap,
@@ -142,6 +142,86 @@ export default function App() {
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [audioRate, setAudioRate] = useState(1);
 
+  // Landscape full-screen reading mode (auto on rotated phones + manual toggle)
+  const [isAutoLandscape, setIsAutoLandscape] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+  });
+  const [manualLandscapeRead, setManualLandscapeRead] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const checkLandscape = () => {
+      const mobileLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+      setIsAutoLandscape(mobileLandscape);
+    };
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 560px)');
+    checkLandscape();
+    mq.addEventListener?.('change', checkLandscape);
+    window.addEventListener('resize', checkLandscape);
+    window.addEventListener('orientationchange', checkLandscape);
+    return () => {
+      mq.removeEventListener?.('change', checkLandscape);
+      window.removeEventListener('resize', checkLandscape);
+      window.removeEventListener('orientationchange', checkLandscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!manualLandscapeRead) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setManualLandscapeRead(false);
+      }
+    };
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setManualLandscapeRead(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('fullscreenchange', onFsChange);
+    };
+  }, [manualLandscapeRead]);
+
+  const handleEnterLandscapeReading = useCallback(async () => {
+    setManualLandscapeRead(true);
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      const orientation = screen.orientation as unknown as {
+        lock?: (mode: string) => Promise<void>;
+      };
+      if (orientation?.lock) {
+        await orientation.lock('landscape');
+      }
+    } catch {
+      // iOS Safari and some browsers do not support Fullscreen/Orientation Lock API;
+      // full-width distraction-free reading mode still activates smoothly.
+    }
+  }, []);
+
+  const handleExitLandscapeReading = useCallback(async () => {
+    setManualLandscapeRead(false);
+    try {
+      const orientation = screen.orientation as unknown as { unlock?: () => void };
+      orientation?.unlock?.();
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const isLandscapeReading =
+    (activeTab === 'hours' || activeTab === 'mass') &&
+    (isAutoLandscape || manualLandscapeRead);
+
   const refreshCacheStats = useCallback(() => {
     setCacheStats(getCacheStats());
   }, []);
@@ -268,6 +348,18 @@ export default function App() {
     setAudioPlaying(false);
     void loadDay(selectedDate, false);
   }, [selectedDate, loadDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // If user is on optional "About" and switches to a date that has no About page, fall back to Invitatory
+  useEffect(() => {
+    if (
+      selectedHour === 'about' &&
+      dayData?.date === selectedDate &&
+      Array.isArray(dayData.availableHours) &&
+      !dayData.availableHours.includes('about')
+    ) {
+      setSelectedHour('invitatory');
+    }
+  }, [selectedHour, dayData, selectedDate]);
 
   // Load selected Hour when Hours tab active
   const loadHour = useCallback(
@@ -680,28 +772,59 @@ export default function App() {
   return (
     <div className="min-h-screen w-full flex justify-center">
       <div
-        className="reader-shell w-full max-w-lg min-h-screen flex flex-col relative"
-        style={{
-          boxShadow: settings.isDark
-            ? '0 0 0 1px rgba(255,255,255,0.06)'
-            : '0 8px 40px rgba(34,31,29,0.08)',
-        }}
+        className={
+          isLandscapeReading
+            ? 'reader-shell landscape-reading-shell flex flex-col relative'
+            : 'reader-shell w-full max-w-lg min-h-screen flex flex-col relative'
+        }
+        style={
+          isLandscapeReading
+            ? undefined
+            : {
+                boxShadow: settings.isDark
+                  ? '0 0 0 1px rgba(255,255,255,0.06)'
+                  : '0 8px 40px rgba(34,31,29,0.08)',
+              }
+        }
       >
-        <TopHeader
-          selectedDate={selectedDate}
-          scrollProgress={scrollProgress}
-          showQuickMode={activeTab === 'hours' || activeTab === 'mass'}
-          displayMode={displayMode}
-          onPrevDate={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
-          onNextDate={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
-          onPickDate={(d) => setSelectedDate(d)}
-          onOpenAppearance={() => setAppearanceOpen(true)}
-          onCycleDisplayMode={handleCycleDisplayMode}
-        />
+        {/* Subtle 2px progress hairline in landscape reading mode */}
+        {isLandscapeReading && (
+          <div
+            className="fixed top-0 inset-x-0 h-[2px] z-40 pointer-events-none"
+            style={{ backgroundColor: 'transparent' }}
+            aria-hidden="true"
+          >
+            <div
+              className="h-full transition-[width] duration-150"
+              style={{
+                width: `${Math.round(scrollProgress * 100)}%`,
+                backgroundColor: 'var(--reader-rubric)',
+              }}
+            />
+          </div>
+        )}
 
-        <OfflineIndicator />
+        {!isLandscapeReading && (
+          <TopHeader
+            selectedDate={selectedDate}
+            scrollProgress={scrollProgress}
+            showQuickMode={activeTab === 'hours' || activeTab === 'mass'}
+            displayMode={displayMode}
+            onPrevDate={() => setSelectedDate((d) => shiftIsoDate(d, -1))}
+            onNextDate={() => setSelectedDate((d) => shiftIsoDate(d, 1))}
+            onPickDate={(d) => setSelectedDate(d)}
+            onOpenAppearance={() => setAppearanceOpen(true)}
+            onCycleDisplayMode={handleCycleDisplayMode}
+          />
+        )}
 
-        <main className={`flex-1 ${audioOpen ? 'pb-[168px]' : 'pb-[80px]'}`}>
+        {!isLandscapeReading && <OfflineIndicator />}
+
+        <main
+          className={`flex-1 ${
+            isLandscapeReading ? 'pb-4' : audioOpen ? 'pb-[168px]' : 'pb-[80px]'
+          }`}
+        >
           {activeTab === 'today' && (
             <TodayView
               selectedDate={selectedDate}
@@ -718,16 +841,17 @@ export default function App() {
           {activeTab === 'hours' && (
             <HoursView
               selectedHour={selectedHour}
+              availableHours={dayData?.date === selectedDate ? dayData.availableHours : undefined}
               hourData={hourData}
               loading={hourLoading}
               error={hourError}
               displayMode={displayMode}
-              bilingualLayout={settings.bilingualLayout}
               ipaDialect={settings.ipaDialect}
               tapToLookup={settings.tapToLookup}
               wakeLockActive={wakeLockActive}
               wakeLockSupported={wakeLockSupported}
               isAudioOpen={audioOpen}
+              isLandscapeReading={isLandscapeReading}
               selectedWord={lookupOpen ? lookupWord : null}
               translations={translations}
               translationLoadingIds={translationLoadingIds}
@@ -740,9 +864,6 @@ export default function App() {
                 displayMode === 'en-vi' ? void ensureTranslations() : void ensureIpa()
               }
               onChangeMode={setDisplayMode}
-              onChangeLayout={(layout: BilingualLayout) =>
-                updateSettings({ bilingualLayout: layout })
-              }
               onChangeDialect={(dialect: IpaDialect) =>
                 updateSettings({ ipaDialect: dialect })
               }
@@ -751,6 +872,7 @@ export default function App() {
               }
               onToggleWakeLock={() => void handleToggleWakeLock()}
               onToggleAudio={() => setAudioOpen((v) => !v)}
+              onEnterLandscapeReading={() => void handleEnterLandscapeReading()}
               onWordClick={handleWordClick}
             />
           )}
@@ -761,12 +883,12 @@ export default function App() {
               loading={massLoading}
               error={massError}
               displayMode={displayMode}
-              bilingualLayout={settings.bilingualLayout}
               ipaDialect={settings.ipaDialect}
               tapToLookup={settings.tapToLookup}
               wakeLockActive={wakeLockActive}
               wakeLockSupported={wakeLockSupported}
               isAudioOpen={audioOpen}
+              isLandscapeReading={isLandscapeReading}
               selectedWord={lookupOpen ? lookupWord : null}
               translations={translations}
               translationLoadingIds={translationLoadingIds}
@@ -778,9 +900,6 @@ export default function App() {
                 displayMode === 'en-vi' ? void ensureTranslations() : void ensureIpa()
               }
               onChangeMode={setDisplayMode}
-              onChangeLayout={(layout: BilingualLayout) =>
-                updateSettings({ bilingualLayout: layout })
-              }
               onChangeDialect={(dialect: IpaDialect) =>
                 updateSettings({ ipaDialect: dialect })
               }
@@ -789,6 +908,7 @@ export default function App() {
               }
               onToggleWakeLock={() => void handleToggleWakeLock()}
               onToggleAudio={() => setAudioOpen((v) => !v)}
+              onEnterLandscapeReading={() => void handleEnterLandscapeReading()}
               onWordClick={handleWordClick}
             />
           )}
@@ -808,8 +928,26 @@ export default function App() {
           )}
         </main>
 
+        {/* Manual exit button only when entered via button (not when physically rotated to mobile landscape) */}
+        {manualLandscapeRead && !isAutoLandscape && (activeTab === 'hours' || activeTab === 'mass') && (
+          <button
+            type="button"
+            onClick={() => void handleExitLandscapeReading()}
+            aria-label="Exit full-screen reading mode"
+            title="Thoát chế độ đọc toàn màn hình"
+            className="fixed bottom-4 right-4 z-40 w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer opacity-55 hover:opacity-100 transition-opacity shadow-sm"
+            style={{
+              backgroundColor: 'var(--reader-surface)',
+              borderColor: 'var(--reader-border)',
+              color: 'var(--reader-text)',
+            }}
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+        )}
+
         <AudioPlayerBar
-          isOpen={audioOpen && (activeTab === 'hours' || activeTab === 'mass')}
+          isOpen={!isLandscapeReading && audioOpen && (activeTab === 'hours' || activeTab === 'mass')}
           isPlaying={audioPlaying}
           rate={audioRate}
           title={audioTitle}
@@ -825,18 +963,21 @@ export default function App() {
           }}
         />
 
-        <BottomNav
-          activeTab={activeTab}
-          vocabCount={vocab.length}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-            if (tab !== 'hours' && tab !== 'mass') {
-              stopSpeaking();
-              setAudioPlaying(false);
-            }
-            window.scrollTo({ top: 0 });
-          }}
-        />
+        {!isLandscapeReading && (
+          <BottomNav
+            activeTab={activeTab}
+            vocabCount={vocab.length}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (tab !== 'hours' && tab !== 'mass') {
+                stopSpeaking();
+                setAudioPlaying(false);
+                setManualLandscapeRead(false);
+              }
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )}
 
         <DictionarySheet
           isOpen={lookupOpen}

@@ -1,5 +1,4 @@
 import type {
-  BilingualLayout,
   DisplayMode,
   IpaLineItem,
   LiturgicalBlock,
@@ -9,7 +8,6 @@ import { TappableText } from './TappableText';
 interface LiturgyBlockViewProps {
   block: LiturgicalBlock;
   displayMode: DisplayMode;
-  bilingualLayout: BilingualLayout;
   viText?: string;
   viLoading?: boolean;
   ipaLines?: IpaLineItem[];
@@ -22,7 +20,6 @@ interface LiturgyBlockViewProps {
 export function LiturgyBlockView({
   block,
   displayMode,
-  bilingualLayout,
   viText,
   viLoading,
   ipaLines,
@@ -161,8 +158,49 @@ export function LiturgyBlockView({
     }
   }
 
-  // EN + VI Parallel mode
+  // EN + VI Parallel mode — always English on top, Vietnamese directly below (paragraph by paragraph)
   if (displayMode === 'en-vi') {
+    const enParagraphs = block.text
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const viParagraphs = viText
+      ? viText
+          .split(/\n{2,}/)
+          .map((p) => p.trim())
+          .filter(Boolean)
+      : [];
+
+    // If a block contains multiple paragraphs and Vietnamese has matching paragraphs, interleave per paragraph
+    if (enParagraphs.length > 1 && viParagraphs.length === enParagraphs.length) {
+      return (
+        <div className="space-y-5">
+          {labelEl}
+          {enParagraphs.map((enPara, idx) => (
+            <div key={idx} className="space-y-2">
+              <div className={enBaseClass}>
+                <TappableText
+                  text={enPara}
+                  tapEnabled={tapToLookup}
+                  selectedWord={selectedWord}
+                  onWordClick={onWordClick}
+                  preserveNewlines={keepOriginalLines}
+                />
+              </div>
+              <div
+                className="pl-3 py-0.5 border-l-2"
+                style={{
+                  borderColor: 'color-mix(in srgb, var(--reader-rubric) 32%, transparent)',
+                }}
+              >
+                <div className="reader-text-vi liturgy-preserve-lines">{viParagraphs[idx]}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
     const englishContent = (
       <div className={enBaseClass}>
         <TappableText
@@ -184,26 +222,6 @@ export function LiturgyBlockView({
       ) : viText ? (
         <div className="reader-text-vi liturgy-preserve-lines">{viText}</div>
       ) : null;
-
-    if (bilingualLayout === 'side-by-side') {
-      return (
-        <div>
-          {labelEl}
-          <div
-            className="grid grid-cols-2 gap-3 pt-1 pb-3 border-b"
-            style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 55%, transparent)' }}
-          >
-            <div className="min-w-0 bilingual-col-en">{englishContent}</div>
-            <div
-              className="min-w-0 pl-2.5 border-l bilingual-col-vi"
-              style={{ borderColor: 'color-mix(in srgb, var(--reader-border) 70%, transparent)' }}
-            >
-              {vietnameseContent}
-            </div>
-          </div>
-        </div>
-      );
-    }
 
     return (
       <div className="space-y-2">

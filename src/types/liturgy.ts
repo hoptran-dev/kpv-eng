@@ -1,6 +1,6 @@
 export type AppTab = 'today' | 'hours' | 'mass' | 'vocab';
 
-export type HourId = 'readings' | 'lauds' | 'daytime' | 'vespers' | 'compline';
+export type HourId = 'about' | 'invitatory' | 'lauds' | 'daytime' | 'vespers' | 'compline';
 
 export type DisplayMode = 'en' | 'en-vi' | 'en-ipa';
 
@@ -25,6 +25,7 @@ export interface LiturgicalDay {
   vestmentColor: VestmentColor;
   saintBrief: string;
   dailyReflection: string;
+  availableHours?: HourId[];
   sources: SourceCitation[];
   fetchedAt: string;
 }

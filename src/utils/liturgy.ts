@@ -41,7 +41,7 @@ export function formatDisplayDate(iso: string, short = false): string {
 }
 
 export function getSuggestedHour(localHour24: number): HourId {
-  if (localHour24 >= 0 && localHour24 < 5) return 'readings';
+  if (localHour24 >= 0 && localHour24 < 5) return 'invitatory';
   if (localHour24 >= 5 && localHour24 < 10) return 'lauds';
   if (localHour24 >= 10 && localHour24 < 16) return 'daytime';
   if (localHour24 >= 16 && localHour24 < 20) return 'vespers';

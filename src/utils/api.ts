@@ -16,7 +16,9 @@ import {
   fetchStaticMassReadings,
   fetchStaticVietnameseTranslations,
   fetchStaticWordLookup,
+  loadPrefetchedViMap,
 } from './staticClient';
+import { isValidVietnameseTranslation } from './translationHelpers';
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(
   /\/+$/,
@@ -128,18 +130,40 @@ export async function fetchVietnameseTranslations(
   signal?: AbortSignal,
   scopeKey?: string
 ): Promise<TranslationMap> {
+  const prefetched = await loadPrefetchedViMap(scopeKey);
+  const resolved: TranslationMap = {};
+  const missing: Array<{ id: string; text: string }> = [];
+
+  for (const b of blocks) {
+    const pre = prefetched?.[b.id];
+    if (pre && isValidVietnameseTranslation(b.text, pre)) {
+      resolved[b.id] = pre;
+    } else {
+      missing.push(b);
+    }
+  }
+
+  if (missing.length === 0) {
+    return resolved;
+  }
+
   try {
     const res = await postJson<{ translations: TranslationMap }>(
       '/api/translate',
-      { blocks },
+      { blocks: missing },
       signal
     );
-    return res.translations ?? {};
-  } catch (err) {
-    if (err instanceof StaticHostUnavailableError) {
-      return fetchStaticVietnameseTranslations(blocks, signal, scopeKey);
+    const merged = { ...resolved, ...(res.translations ?? {}) };
+    const stillMissing = missing.filter((b) => !merged[b.id]);
+    if (stillMissing.length > 0 && !signal?.aborted) {
+      const fallback = await fetchStaticVietnameseTranslations(stillMissing, signal);
+      return { ...merged, ...fallback };
     }
-    throw err;
+    return merged;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const fallback = await fetchStaticVietnameseTranslations(missing, signal, scopeKey);
+    return { ...resolved, ...fallback };
   }
 }
 

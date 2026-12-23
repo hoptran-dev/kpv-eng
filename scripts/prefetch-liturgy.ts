@@ -14,7 +14,7 @@ import {
   splitTextForTranslation,
 } from '../src/utils/translationHelpers.ts';
 
-const HOURS: HourId[] = ['readings', 'lauds', 'daytime', 'vespers', 'compline'];
+const HOURS: HourId[] = ['about', 'invitatory', 'lauds', 'daytime', 'vespers', 'compline'];
 const MODEL = 'gemini-3.5-flash-lite';
 
 const aiClient = process.env.GEMINI_API_KEY
@@ -332,6 +332,16 @@ async function main() {
       }
       await new Promise((r) => setTimeout(r, 250));
     }
+
+    // Write lightweight index.json so GitHub Pages knows which Hours (especially optional About) exist
+    const availableHours = hourResults
+      .filter((r): r is { hour: HourId; sections: LiturgicalSection[] } => Boolean(r))
+      .map((r) => r.hour);
+    fs.writeFileSync(
+      path.join(dayDir, 'index.json'),
+      JSON.stringify({ date: isoDate, availableHours }),
+      'utf8'
+    );
 
     // Fetch Daily Mass Readings from iBreviary.com (English)
     let massSections: LiturgicalSection[] | null = null;

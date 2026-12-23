@@ -1,7 +1,6 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { OFFICIAL_LINKS } from '../data/defaults';
 import type {
-  BilingualLayout,
   DisplayMode,
   IpaBlockMap,
   IpaDialect,
@@ -16,12 +15,12 @@ interface MassViewProps {
   loading: boolean;
   error: string | null;
   displayMode: DisplayMode;
-  bilingualLayout: BilingualLayout;
   ipaDialect: IpaDialect;
   tapToLookup: boolean;
   wakeLockActive: boolean;
   wakeLockSupported: boolean;
   isAudioOpen: boolean;
+  isLandscapeReading: boolean;
   selectedWord: string | null;
   translations: TranslationMap;
   translationLoadingIds: Set<string>;
@@ -31,11 +30,11 @@ interface MassViewProps {
   onRefresh: () => void;
   onRetrySubMode: () => void;
   onChangeMode: (mode: DisplayMode) => void;
-  onChangeLayout: (layout: BilingualLayout) => void;
   onChangeDialect: (dialect: IpaDialect) => void;
   onToggleLookup: () => void;
   onToggleWakeLock: () => void;
   onToggleAudio: () => void;
+  onEnterLandscapeReading: () => void;
   onWordClick: (word: string, fullText: string) => void;
 }
 
@@ -44,12 +43,12 @@ export function MassView({
   loading,
   error,
   displayMode,
-  bilingualLayout,
   ipaDialect,
   tapToLookup,
   wakeLockActive,
   wakeLockSupported,
   isAudioOpen,
+  isLandscapeReading,
   selectedWord,
   translations,
   translationLoadingIds,
@@ -59,44 +58,53 @@ export function MassView({
   onRefresh,
   onRetrySubMode,
   onChangeMode,
-  onChangeLayout,
   onChangeDialect,
   onToggleLookup,
   onToggleWakeLock,
   onToggleAudio,
+  onEnterLandscapeReading,
   onWordClick,
 }: MassViewProps) {
   return (
-    <div className="px-4 py-3 space-y-4">
-      <div className="space-y-0.5">
-        <p className="text-[12px] italic" style={{ color: 'var(--reader-rubric)', fontFamily: 'var(--reader-font-en)' }}>
-          Ordo Lectionum Missae
-        </p>
+    <div
+      className={
+        isLandscapeReading
+          ? 'landscape-reading-content space-y-4'
+          : 'px-4 py-3 space-y-4'
+      }
+    >
+      <div className={isLandscapeReading ? 'space-y-0.5 text-center' : 'space-y-0.5'}>
+        {!isLandscapeReading && (
+          <p className="text-[12px] italic" style={{ color: 'var(--reader-rubric)', fontFamily: 'var(--reader-font-en)' }}>
+            Ordo Lectionum Missae
+          </p>
+        )}
         <h1
-          className="text-[26px] leading-tight font-semibold tracking-tight"
+          className={`${isLandscapeReading ? 'text-[23px]' : 'text-[26px]'} leading-tight font-semibold tracking-tight`}
           style={{ fontFamily: 'var(--reader-font-en)' }}
         >
           Daily Mass Readings
         </h1>
       </div>
 
-      <ReadingToolbar
-        displayMode={displayMode}
-        bilingualLayout={bilingualLayout}
-        ipaDialect={ipaDialect}
-        tapToLookup={tapToLookup}
-        wakeLockActive={wakeLockActive}
-        wakeLockSupported={wakeLockSupported}
-        isRefreshing={loading}
-        isAudioOpen={isAudioOpen}
-        onChangeMode={onChangeMode}
-        onChangeLayout={onChangeLayout}
-        onChangeDialect={onChangeDialect}
-        onToggleLookup={onToggleLookup}
-        onToggleWakeLock={onToggleWakeLock}
-        onToggleAudio={onToggleAudio}
-        onRefresh={onRefresh}
-      />
+      {!isLandscapeReading && (
+        <ReadingToolbar
+          displayMode={displayMode}
+          ipaDialect={ipaDialect}
+          tapToLookup={tapToLookup}
+          wakeLockActive={wakeLockActive}
+          wakeLockSupported={wakeLockSupported}
+          isRefreshing={loading}
+          isAudioOpen={isAudioOpen}
+          onChangeMode={onChangeMode}
+          onChangeDialect={onChangeDialect}
+          onToggleLookup={onToggleLookup}
+          onToggleWakeLock={onToggleWakeLock}
+          onToggleAudio={onToggleAudio}
+          onEnterLandscapeReading={onEnterLandscapeReading}
+          onRefresh={onRefresh}
+        />
+      )}
 
       {subError && (
         <div
@@ -150,7 +158,7 @@ export function MassView({
       )}
 
       {massData && (
-        <article className="space-y-10 pb-8">
+        <article className={isLandscapeReading ? 'space-y-8 pb-6' : 'space-y-10 pb-8'}>
           {massData.sections.map((section) => (
             <section key={section.id} className="space-y-4">
               <div className="pb-1.5 border-b" style={{ borderColor: 'var(--reader-border)' }}>
@@ -173,7 +181,6 @@ export function MassView({
                     key={block.id}
                     block={block}
                     displayMode={displayMode}
-                    bilingualLayout={bilingualLayout}
                     viText={translations[block.id]}
                     viLoading={translationLoadingIds.has(block.id)}
                     ipaLines={ipaMap[block.id]}
@@ -187,51 +194,53 @@ export function MassView({
             </section>
           ))}
 
-          {/* Official Source Footer */}
-          <footer
-            className="pt-4 border-t space-y-2.5"
-            style={{ borderColor: 'var(--reader-border)' }}
-          >
-            {massData.copyrightNote && (
-              <p className="text-[12px] leading-relaxed" style={{ color: 'var(--reader-secondary)' }}>
-                {massData.copyrightNote}
-              </p>
-            )}
-            <a
-              href={OFFICIAL_LINKS.iBreviary}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full min-h-[46px] px-4 rounded-xl border flex items-center justify-center gap-2 text-[14px] font-medium hover:opacity-80 transition-opacity"
-              style={{
-                backgroundColor: 'var(--reader-surface)',
-                borderColor: 'var(--reader-border)',
-                color: 'var(--reader-rubric)',
-              }}
+          {/* Official Source Footer (hidden in landscape reading mode) */}
+          {!isLandscapeReading && (
+            <footer
+              className="pt-4 border-t space-y-2.5"
+              style={{ borderColor: 'var(--reader-border)' }}
             >
-              <span>Open Official Source · iBreviary</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
-            <p className="text-[12px] leading-relaxed text-center" style={{ color: 'var(--reader-secondary)' }}>
-              If iBreviary opens in Italian, open its side menu and switch the language to English.
-            </p>
+              {massData.copyrightNote && (
+                <p className="text-[12px] leading-relaxed" style={{ color: 'var(--reader-secondary)' }}>
+                  {massData.copyrightNote}
+                </p>
+              )}
+              <a
+                href={OFFICIAL_LINKS.iBreviary}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[46px] px-4 rounded-xl border flex items-center justify-center gap-2 text-[14px] font-medium hover:opacity-80 transition-opacity"
+                style={{
+                  backgroundColor: 'var(--reader-surface)',
+                  borderColor: 'var(--reader-border)',
+                  color: 'var(--reader-rubric)',
+                }}
+              >
+                <span>Open Official Source · iBreviary</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+              <p className="text-[12px] leading-relaxed text-center" style={{ color: 'var(--reader-secondary)' }}>
+                If iBreviary opens in Italian, open its side menu and switch the language to English.
+              </p>
 
-            {massData.sources?.length > 0 && (
-              <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11.5px] pt-1">
-                {massData.sources.slice(0, 4).map((src) => (
-                  <a
-                    key={src.url}
-                    href={src.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:opacity-75 truncate max-w-[240px]"
-                    style={{ color: 'var(--reader-secondary)' }}
-                  >
-                    {src.title || new URL(src.url).hostname}
-                  </a>
-                ))}
-              </div>
-            )}
-          </footer>
+              {massData.sources?.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11.5px] pt-1">
+                  {massData.sources.slice(0, 4).map((src) => (
+                    <a
+                      key={src.url}
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline hover:opacity-75 truncate max-w-[240px]"
+                      style={{ color: 'var(--reader-secondary)' }}
+                    >
+                      {src.title || new URL(src.url).hostname}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </footer>
+          )}
         </article>
       )}
     </div>
