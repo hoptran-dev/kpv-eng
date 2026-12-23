@@ -4,6 +4,7 @@ import {
   isValidVietnameseTranslation,
   matchTraditionalVi,
   normalizeTranslatedText,
+  parseGoogleGtxResponse,
   splitTextForTranslation,
 } from './translationHelpers';
 
@@ -14,6 +15,8 @@ test('matchTraditionalVi matches standard prayers regardless of extra blank line
   );
   assert.equal(matchTraditionalVi('The word of the Lord.'), 'Đó là lời Chúa.');
   assert.equal(matchTraditionalVi('Praise to you, Lord Jesus Christ.'), 'Lạy Chúa Kitô, ngợi khen Chúa.');
+  assert.equal(matchTraditionalVi('℟. Alleluia, alleluia.'), '℟. Halêluia, halêluia.');
+  assert.equal(matchTraditionalVi('℟. Thanks be to God.'), '℟. Tạ ơn Chúa.');
 });
 
 test('isValidVietnameseTranslation rejects MyMemory warnings, HTML errors, and echoed English', () => {
@@ -46,6 +49,8 @@ test('isValidVietnameseTranslation rejects MyMemory warnings, HTML errors, and e
     true
   );
   assert.equal(isValidVietnameseTranslation('Amen.', 'Amen.'), true);
+  assert.equal(isValidVietnameseTranslation('℟. Alleluia, alleluia.', '℟. Alleluia, alleluia.'), true);
+  assert.equal(isValidVietnameseTranslation('℟. Alleluia, alleluia.', '℟. Halêluia, halêluia.'), true);
 });
 
 test('splitTextForTranslation keeps every chunk under maxChars even for long single-line prose', () => {
@@ -62,4 +67,20 @@ test('normalizeTranslatedText collapses stray double newlines when source uses s
   const en = 'Line one\nLine two\nLine three';
   const vi = 'Dòng một\n\nDòng hai\n\nDòng ba';
   assert.equal(normalizeTranslatedText(en, vi), 'Dòng một\nDòng hai\nDòng ba');
+});
+
+test('parseGoogleGtxResponse extracts multi-segment Vietnamese translations cleanly', () => {
+  const payload = [
+    [
+      ['Linh hồn tôi ngợi khen Đức Chúa\n', 'My soul doth magnify the Lord\n', null, null, 10],
+      ['và thần trí tôi hớn hở vui mừng.', 'and my spirit rejoices.', null, null, 10],
+    ],
+    null,
+    'en',
+  ];
+  assert.equal(
+    parseGoogleGtxResponse(payload),
+    'Linh hồn tôi ngợi khen Đức Chúa\nvà thần trí tôi hớn hở vui mừng.'
+  );
+  assert.equal(parseGoogleGtxResponse({}), null);
 });

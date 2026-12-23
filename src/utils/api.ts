@@ -23,8 +23,11 @@ const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '
   ''
 );
 
-// Tracks whether the current host is a static file server (e.g. GitHub Pages returning 405/404 HTML for /api/*)
-let staticHostDetected = false;
+// Detect static file hosts (e.g. GitHub Pages) immediately or when /api/* returns 405/HTML
+let staticHostDetected =
+  typeof window !== 'undefined' &&
+  window.location.hostname.endsWith('.github.io') &&
+  !API_BASE;
 
 class StaticHostUnavailableError extends Error {
   constructor() {
@@ -46,8 +49,8 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
 
   const contentType = res.headers.get('content-type') || '';
 
-  // Static hosts like GitHub Pages reject POST /api/* with 405 Method Not Allowed or serve HTML 404
-  if (res.status === 405 || (res.status === 404 && !contentType.includes('application/json'))) {
+  // Static hosts like GitHub Pages reject POST /api/* with 405 or serve HTML instead of JSON
+  if (res.status === 405 || !contentType.includes('application/json')) {
     staticHostDetected = true;
     throw new StaticHostUnavailableError();
   }

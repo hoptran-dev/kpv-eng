@@ -44,6 +44,8 @@ jobs:
         run: npm run lint
 
       - name: Prefetch official DivineOffice & iBreviary readings
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npx tsx scripts/prefetch-liturgy.ts
 
       - name: Configure GitHub Pages

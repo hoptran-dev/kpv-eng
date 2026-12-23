@@ -52,18 +52,38 @@ const TRADITIONAL_VI_PAIRS: Array<[string, string]> = [
   ],
   ['The word of the Lord.', 'Đó là lời Chúa.'],
   ['Thanks be to God.', 'Tạ ơn Chúa.'],
+  ['℟. Thanks be to God.', '℟. Tạ ơn Chúa.'],
   ['The Word of the Lord.\n℟. Thanks be to God.', 'Đó là lời Chúa.\n℟. Tạ ơn Chúa.'],
   ['The Gospel of the Lord.', 'Đó là lời Chúa.'],
   ['Praise to you, Lord Jesus Christ.', 'Lạy Chúa Kitô, ngợi khen Chúa.'],
+  ['℟. Praise to you, Lord Jesus Christ.', '℟. Lạy Chúa Kitô, ngợi khen Chúa.'],
+  [
+    'Praise to you, Lord Jesus Christ, King of endless glory!',
+    'Lạy Chúa Kitô, là Vua vinh hiển muôn đời, ngợi khen Chúa!',
+  ],
+  [
+    '℟. Praise to you, Lord Jesus Christ, King of endless glory!',
+    '℟. Lạy Chúa Kitô, là Vua vinh hiển muôn đời, ngợi khen Chúa!',
+  ],
   [
     'The Gospel of the Lord.\n℟. Praise to you, Lord Jesus Christ.',
     'Đó là lời Chúa.\n℟. Lạy Chúa Kitô, ngợi khen Chúa.',
   ],
   ['Glory to you, O Lord.', 'Lạy Chúa, vinh danh Chúa.'],
+  ['℟. Glory to you, O Lord.', '℟. Lạy Chúa, vinh danh Chúa.'],
+  ['The Lord be with you.', 'Chúa ở cùng anh chị em.'],
+  ['And with your spirit.', 'Và ở cùng cha.'],
+  ['℟. And with your spirit.', '℟. Và ở cùng cha.'],
   ['— Amen.', '— Amen.'],
+  ['℟. Amen.', '℟. Amen.'],
+  ['R. Amen.', '℟. Amen.'],
   ['Amen.', 'Amen.'],
   ['Alleluia.', 'Halêluia.'],
+  ['℟. Alleluia.', '℟. Halêluia.'],
+  ['R. Alleluia.', '℟. Halêluia.'],
   ['Alleluia, alleluia.', 'Halêluia, halêluia.'],
+  ['℟. Alleluia, alleluia.', '℟. Halêluia, halêluia.'],
+  ['R. Alleluia, alleluia.', '℟. Halêluia, halêluia.'],
 ];
 
 function canonicalizeForMatch(input: string): string {
@@ -95,17 +115,8 @@ const INVALID_TRANSLATION_PATTERNS = [
   /<html[\s>]/i,
 ];
 
-const SHORT_UNIVERSAL_WORDS = new Set([
-  'amen',
-  'amen.',
-  'alleluia',
-  'alleluia.',
-  'alleluia, alleluia.',
-  'halêluia',
-  'halêluia.',
-  '— amen.',
-  '℟. amen.',
-]);
+const UNIVERSAL_LITURGICAL_ACCLAMATION =
+  /^(?:[℣℟rv]\.\s*|—\s*)?(?:(?:amen|alleluia|halêluia)(?:[\s,.;:!–—-]+|$))+$/i;
 
 /**
  * Validates that a Vietnamese translation candidate is genuine and not an upstream
@@ -122,7 +133,7 @@ export function isValidVietnameseTranslation(sourceEn: string, candidateVi: stri
   const normEn = canonicalizeForMatch(sourceEn);
   const normVi = canonicalizeForMatch(cleaned);
 
-  if (SHORT_UNIVERSAL_WORDS.has(normEn)) {
+  if (UNIVERSAL_LITURGICAL_ACCLAMATION.test(normEn)) {
     return true;
   }
 
@@ -218,4 +229,20 @@ export function normalizeTranslatedText(sourceEn: string, translatedVi: string):
     .split('\n')
     .map((l) => l.trimEnd())
     .join('\n');
+}
+
+/**
+ * Extracts translated text from Google Translate GTX JSON payload:
+ * [ [ ["translated segment", "source segment", ...], ... ], ... ]
+ */
+export function parseGoogleGtxResponse(payload: unknown): string | null {
+  if (!Array.isArray(payload) || !Array.isArray(payload[0])) return null;
+  const parts: string[] = [];
+  for (const segment of payload[0]) {
+    if (Array.isArray(segment) && typeof segment[0] === 'string') {
+      parts.push(segment[0]);
+    }
+  }
+  const joined = parts.join('');
+  return joined.trim() ? joined : null;
 }

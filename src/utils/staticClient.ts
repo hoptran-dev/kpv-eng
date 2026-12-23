@@ -19,6 +19,7 @@ import {
   isValidVietnameseTranslation,
   matchTraditionalVi,
   normalizeTranslatedText,
+  parseGoogleGtxResponse,
   splitTextForTranslation,
 } from './translationHelpers';
 const TRADITIONAL_VI: Array<[string, string]> = [
@@ -1073,70 +1074,105 @@ export async function fetchStaticMassReadings(
   };
 }
 
-async function translateChunkMyMemory(chunk: string, signal?: AbortSignal): Promise<string | null> {
-  const attempt = async (): Promise<string | null> => {
-    const controller = new AbortController();
-    const onAbort = () => controller.abort();
-    signal?.addEventListener('abort', onAbort, { once: true });
-    const timer = setTimeout(() => controller.abort(), 9000);
-    try {
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|vi&de=reader@horae-verbum.app`;
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) return null;
-      const data = (await res.json()) as {
-        responseStatus?: number | string;
-        quotaFinished?: boolean;
-        responseData?: { translatedText?: string };
-      };
-      if (data.quotaFinished || (data.responseStatus && Number(data.responseStatus) !== 200)) {
-        return null;
-      }
-      const translated = data.responseData?.translatedText || '';
-      if (!isValidVietnameseTranslation(chunk, translated)) {
-        return null;
-      }
-      return translated;
-    } catch {
+async function translateChunkGoogleGtx(chunk: string, signal?: AbortSignal): Promise<string | null> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as unknown;
+    const translated = parseGoogleGtxResponse(payload);
+    if (!translated || !isValidVietnameseTranslation(chunk, translated)) {
       return null;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
     }
-  };
-
-  const first = await attempt();
-  if (first) return first;
-  if (signal?.aborted) return null;
-
-  // Brief backoff retry for transient network hiccups
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  if (signal?.aborted) return null;
-  return attempt();
+    return translated;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }
 
-async function translateSegmentMyMemory(text: string, signal?: AbortSignal): Promise<string | null> {
+async function translateChunkMyMemory(chunk: string, signal?: AbortSignal): Promise<string | null> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|vi`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      responseStatus?: number | string;
+      quotaFinished?: boolean;
+      responseData?: { translatedText?: string };
+    };
+    if (data.quotaFinished || (data.responseStatus && Number(data.responseStatus) !== 200)) {
+      return null;
+    }
+    const translated = data.responseData?.translatedText || '';
+    if (!isValidVietnameseTranslation(chunk, translated)) {
+      return null;
+    }
+    return translated;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+async function translateSegmentStatic(text: string, signal?: AbortSignal): Promise<string | null> {
   const normalized = text.trim();
   if (!normalized) return null;
 
   const traditional = matchTraditionalVi(normalized);
   if (traditional) return traditional;
 
-  const chunks = splitTextForTranslation(normalized, 360);
-  if (chunks.length === 0) return null;
+  // Provider 1: Google Translate GTX (handles up to 1,200 chars cleanly & preserves \n)
+  const gtxChunks = splitTextForTranslation(normalized, 1100);
+  if (gtxChunks.length > 0) {
+    const gtxOut: string[] = [];
+    let gtxOk = true;
+    for (const chunk of gtxChunks) {
+      if (signal?.aborted) return null;
+      const translated = await translateChunkGoogleGtx(chunk, signal);
+      if (!translated) {
+        gtxOk = false;
+        break;
+      }
+      gtxOut.push(translated);
+    }
+    if (gtxOk && gtxOut.length > 0) {
+      const joined = normalizeTranslatedText(normalized, gtxOut.join('\n'));
+      if (isValidVietnameseTranslation(normalized, joined)) {
+        return joined;
+      }
+    }
+  }
 
-  const translatedChunks: string[] = [];
-  for (const chunk of chunks) {
+  // Provider 2: MyMemory fallback (360-char safe chunks)
+  const mmChunks = splitTextForTranslation(normalized, 360);
+  if (mmChunks.length === 0) return null;
+
+  const mmOut: string[] = [];
+  for (const chunk of mmChunks) {
     if (signal?.aborted) return null;
     const translated = await translateChunkMyMemory(chunk, signal);
     if (!translated) return null;
-    translatedChunks.push(translated);
+    mmOut.push(translated);
   }
 
-  const joined = normalizeTranslatedText(normalized, translatedChunks.join('\n'));
+  const joined = normalizeTranslatedText(normalized, mmOut.join('\n'));
   return isValidVietnameseTranslation(normalized, joined) ? joined : null;
 }
 
-const prefetchedViCache = new Map<string, TranslationMap | null>();
+const prefetchedViCache = new Map<string, TranslationMap>();
 
 async function loadPrefetchedViMap(scopeKey?: string): Promise<TranslationMap | null> {
   if (!scopeKey) return null;
@@ -1153,8 +1189,11 @@ async function loadPrefetchedViMap(scopeKey?: string): Promise<TranslationMap | 
   if (!relativePath) return null;
 
   const data = await fetchPrefetchedJson<TranslationMap>(relativePath);
-  prefetchedViCache.set(scopeKey, data);
-  return data;
+  if (data && Object.keys(data).length > 0) {
+    prefetchedViCache.set(scopeKey, data);
+    return data;
+  }
+  return null;
 }
 
 export async function fetchStaticVietnameseTranslations(
@@ -1171,7 +1210,12 @@ export async function fetchStaticVietnameseTranslations(
     if (pre && isValidVietnameseTranslation(b.text, pre)) {
       result[b.id] = pre;
     } else {
-      remaining.push(b);
+      const trad = matchTraditionalVi(b.text);
+      if (trad) {
+        result[b.id] = trad;
+      } else {
+        remaining.push(b);
+      }
     }
   }
 
@@ -1182,7 +1226,7 @@ export async function fetchStaticVietnameseTranslations(
     const translated = await Promise.all(
       slice.map(async (b) => ({
         id: b.id,
-        vi: await translateSegmentMyMemory(b.text, signal),
+        vi: await translateSegmentStatic(b.text, signal),
       }))
     );
     for (const item of translated) {
@@ -1380,8 +1424,8 @@ export async function fetchStaticWordLookup(
   }
 
   const [viWord, viDef] = await Promise.all([
-    translateSegmentMyMemory(clean),
-    englishDef ? translateSegmentMyMemory(englishDef) : Promise.resolve(null),
+    translateSegmentStatic(clean),
+    englishDef ? translateSegmentStatic(englishDef) : Promise.resolve(null),
   ]);
 
   return {

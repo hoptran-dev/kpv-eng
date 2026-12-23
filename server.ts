@@ -17,7 +17,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const MODEL = 'gemini-helium';
+const MODEL = 'gemini-3.5-flash-lite';
 
 const app = express();
 app.use(express.json({ limit: '2mb' }));
